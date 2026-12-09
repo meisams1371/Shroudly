@@ -1126,7 +1126,9 @@ export default function SettingsPanel({ active = false }) {
                   ? (language === 'fa' ? 'نام دامنه معتبر نیست؛ یک دامنه مانند example.com وارد کنید.' : 'That hostname is not valid. Enter a domain such as example.com.')
                   : diagnosisError === 'not_active'
                     ? (language === 'fa' ? 'برای تشخیص کامل، ابتدا محافظت Shroudly را روشن کنید.' : 'Turn on Shroudly protection before running the full diagnosis.')
-                    : (language === 'fa' ? 'تشخیص شبکه کامل نشد. زبانهٔ گزارش‌ها را برای جزئیات ببینید.' : 'The diagnosis could not be completed. Check the Logs tab for details.')}</p>
+                    : diagnosisError === 'busy'
+                      ? (language === 'fa' ? 'یک بررسی شبکهٔ دیگر در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.' : 'Another network check is already running; retry after it completes.')
+                      : (language === 'fa' ? 'تشخیص شبکه کامل نشد. زبانهٔ گزارش‌ها را برای جزئیات ببینید.' : 'The diagnosis could not be completed. Check the Logs tab for details.')}</p>
               </Notice>
             </div>
           )}
