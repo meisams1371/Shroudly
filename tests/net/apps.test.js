@@ -669,17 +669,31 @@ async function robloxInstaller(proxy, socksPort) {
       try{require(p.join(E,'app-env.js')).recoverSync({stateFile:${JSON.stringify(sf)}},{onlyIfDead:true})}catch{}`;
     const wd = { core: enginePath(), restore: { exe: process.execPath, args: ['-e', restore] } };
     const code = `const AppEnv=require(${JSON.stringify(path.join(ROOT, 'electron', 'app-env.js'))});
+      const Watchdog=require(${JSON.stringify(path.join(ROOT, 'electron', 'watchdog.js'))});
       new AppEnv({stateFile:${JSON.stringify(sf)},watchdog:${JSON.stringify(wd)}}).applySync('http://127.0.0.1:1');
-      console.log('READY'); setInterval(()=>{},1000);`;
+      const until=Date.now()+10000;
+      const ready=setInterval(()=>{if(Watchdog.pid()>0){clearInterval(ready);console.log('READY');}
+        else if(Date.now()>until){clearInterval(ready);console.log('WATCHDOG_TIMEOUT');process.exitCode=2;}},50);
+      setInterval(()=>{},1000);`;
     const app = require('child_process').spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
-    await new Promise((r) => app.stdout.on('data', (d) => { if (String(d).includes('READY')) r(); }));
+    let readyOutput = '';
+    let readyTimer;
+    const watchdogReady = await new Promise((resolve) => {
+      readyTimer = setTimeout(() => resolve(false), 12000);
+      app.stdout.on('data', (d) => {
+        readyOutput += String(d);
+        if (readyOutput.includes('READY')) { clearTimeout(readyTimer); resolve(true); }
+        else if (readyOutput.includes('WATCHDOG_TIMEOUT')) { clearTimeout(readyTimer); resolve(false); }
+      });
+    });
+    t.ok(watchdogReady, `crash test: watchdog connected before termination (${readyOutput.trim() || 'no readiness signal'})`);
     t.ok(AppEnv.backend().get('HTTPS_PROXY') === 'http://127.0.0.1:1', 'crash test: the mode is on in the real session');
     const t0 = Date.now();
     app.kill('SIGKILL');
-    while (Date.now() - t0 < 15000 && (AppEnv.backend().get('HTTPS_PROXY') || fs.existsSync(sf))) await sleep(100);
+    while (watchdogReady && Date.now() - t0 < 15000 && (AppEnv.backend().get('HTTPS_PROXY') || fs.existsSync(sf))) await sleep(100);
     const took = Date.now() - t0;
     const be = AppEnv.backend();
-    t.ok(!be.get('HTTPS_PROXY') && !be.get(AppEnv.MARK) && !fs.existsSync(sf), `crash test: killed outright, everything put back within ${took} ms (engine watchdog)`);
+    t.ok(watchdogReady && !be.get('HTTPS_PROXY') && !be.get(AppEnv.MARK) && !fs.existsSync(sf), `crash test: killed outright, everything put back within ${took} ms (engine watchdog)`);
 
     // The same single watchdog also looks after the system proxy's state.
     // (A state file from another system, so nothing real is changed: it is
