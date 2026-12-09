@@ -53,6 +53,8 @@ const StoreApps = require('./store-apps');
 const BlockCheck = require('./blockcheck');
 const Diagnostics = require('./diagnostics');
 const NetworkDiagnosis = require('./network-diagnosis');
+const { createDiagnosisQueue } = require('./network-diagnosis-queue');
+const networkDiagnosisQueue = createDiagnosisQueue({ maxConcurrent: 1 });
 const ProcNet = require('./procnet');
 const { RawWatch, programName, serviceOf, askLabel } = require('./raw-apps');
 const TorApps = require('./tor-apps');
@@ -3546,6 +3548,13 @@ async function diagnoseNetworkHost(rawHost) {
   const host = NetworkDiagnosis.normalizeHost(rawHost);
   if (!host) return { ok: false, error: 'invalid_host' };
   if (!engine || !engine.isActive()) return { ok: false, error: 'not_active' };
+
+  // IPC may be called outside the visible Settings buttons. Coalesce repeated
+  // requests for this host and refuse a different host while probes are active.
+  return networkDiagnosisQueue.run(host, () => diagnoseNetworkHostOnce(host));
+}
+
+async function diagnoseNetworkHostOnce(host) {
   const started = Date.now();
   try {
     const internet = await BlockCheck.internetAnswers({ ms: 3500 }).catch(() => null);
@@ -3563,7 +3572,7 @@ async function diagnoseNetworkHost(rawHost) {
         conflicts: tools.active,
         durationMs: Date.now() - started,
       });
-      addLog('info', `Network diagnosis for ${host}: ${report.kind}`);
+      addLog('info', 'Network diagnosis for ' + host + ': ' + report.kind);
       return { ok: true, host, ...report };
     }
 
@@ -3600,14 +3609,14 @@ async function diagnoseNetworkHost(rawHost) {
       conflicts: tools.active,
       durationMs: Date.now() - started,
     });
-    addLog('info', `Network diagnosis for ${host}: ${report.kind} (${report.confidence} confidence)`);
+    addLog('info', 'Network diagnosis for ' + host + ': ' + report.kind + ' (' + report.confidence + ' confidence)');
     return { ok: true, host, ...report };
   } catch (error) {
-    addLog('warning', `Network diagnosis for ${host} could not be completed: ${String(error && (error.message || error) || 'unknown').slice(0, 160)}`);
+    addLog('warning', 'Network diagnosis for ' + host + ' could not be completed: '
+      + String(error && (error.message || error) || 'unknown').slice(0, 160));
     return { ok: false, error: 'failed' };
   }
 }
-
 function createAutopilot() {
   autopilot = new Autopilot({
     store,
