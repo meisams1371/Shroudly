@@ -96,7 +96,7 @@ int main(void) {
   int port = free_port();
   char ps[16];
   snprintf(ps, sizeof(ps), "%d", port);
-  char auth[] = "/tmp/shroudly_test_embedded_auth";
+  char auth[] = ".test-tmp/shroudly_test_embedded_auth";
   FILE *af = fopen(auth, "w");
   fputs("user1:pass1\n", af);
   fclose(af);
