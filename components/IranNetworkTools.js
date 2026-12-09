@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { IRAN_DNS_PRESETS } from '../electron/iran-dns-presets';
 import { IRAN_SERVICE_PROFILES, serviceProfileGuidance, summarizeServiceProfile } from '../electron/network-profiles';
@@ -49,6 +49,8 @@ export default function IranNetworkTools({ active }) {
   const { language } = useLanguage();
   const fa = language === 'fa';
   const [benchmark, setBenchmark] = useState({ running: false, done: false, current: 0, rows: [] });
+  const dnsBusyRef = useRef(false);
+  const profileBusyRef = useRef(false);
   const [profileId, setProfileId] = useState('ai');
   const [profileRun, setProfileRun] = useState({ running: false, rows: [], error: null, done: false });
 
@@ -64,50 +66,61 @@ export default function IranNetworkTools({ active }) {
   const aggregate = useMemo(() => summarizeServiceProfile(profileRun.rows), [profileRun.rows]);
 
   async function runDnsBenchmark() {
-    if (benchmark.running || typeof window === 'undefined' || !window.electron?.testDns) return;
-    setBenchmark({ running: true, done: false, current: 0, rows: [] });
-    const rows = [];
-    for (let index = 0; index < IRAN_DNS_PRESETS.length; index += 1) {
-      const preset = IRAN_DNS_PRESETS[index];
-      setBenchmark({ running: true, done: false, current: index + 1, rows: rows.slice() });
-      const samples = [];
-      const errors = [];
-      let address = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          const result = await window.electron.testDns({
-            kind: preset.kind,
-            server: preset.server,
-            proxy: '',
-          });
-          if (result && result.ok && Number.isFinite(Number(result.ms))) {
-            samples.push(Number(result.ms));
-            address = result.address || address;
-          } else {
-            errors.push((result && (result.error || result.invalid)) || 'no answer');
-          }
-        } catch (error) {
-          errors.push(String(error && error.message || 'test failed').slice(0, 80));
-        }
-      }
-      rows.push({
-        id: preset.id,
-        provider: preset.provider,
-        label: fa ? preset.label : preset.labelEn,
-        scope: preset.scope,
-        samples,
-        successes: samples.length,
-        median: median(samples),
-        address,
-        error: errors[0] || null,
-      });
-      setBenchmark({ running: true, done: false, current: index + 1, rows: rows.slice() });
+    if (dnsBusyRef.current) return;
+    if (typeof window === 'undefined' || !window.electron?.testDns) {
+      setBenchmark({ running: false, done: true, current: 0, rows: [], error: 'unavailable' });
+      return;
     }
-    setBenchmark({ running: false, done: true, current: IRAN_DNS_PRESETS.length, rows: rows.slice() });
+    dnsBusyRef.current = true;
+    setBenchmark({ running: true, done: false, current: 0, rows: [], error: null });
+    const rows = [];
+    try {
+      for (let index = 0; index < IRAN_DNS_PRESETS.length; index += 1) {
+        const preset = IRAN_DNS_PRESETS[index];
+        setBenchmark({ running: true, done: false, current: index + 1, rows: rows.slice(), error: null });
+        const samples = [];
+        const errors = [];
+        let address = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const result = await window.electron.testDns({
+              kind: preset.kind,
+              server: preset.server,
+              proxy: '',
+            });
+            if (result && result.ok && Number.isFinite(Number(result.ms))) {
+              samples.push(Number(result.ms));
+              address = result.address || address;
+            } else {
+              errors.push((result && (result.error || result.invalid)) || 'no answer');
+            }
+          } catch (error) {
+            errors.push(String(error && error.message || 'test failed').slice(0, 80));
+          }
+        }
+        rows.push({
+          id: preset.id,
+          provider: preset.provider,
+          label: fa ? preset.label : preset.labelEn,
+          scope: preset.scope,
+          samples,
+          successes: samples.length,
+          median: median(samples),
+          address,
+          error: errors[0] || null,
+        });
+        setBenchmark({ running: true, done: false, current: index + 1, rows: rows.slice(), error: null });
+      }
+      setBenchmark({ running: false, done: true, current: IRAN_DNS_PRESETS.length, rows: rows.slice(), error: null });
+    } catch {
+      setBenchmark({ running: false, done: true, current: rows.length, rows: rows.slice(), error: 'failed' });
+    } finally {
+      dnsBusyRef.current = false;
+    }
   }
 
   async function runServiceProfile() {
-    if (profileRun.running) return;
+    if (profileBusyRef.current) return;
     if (!active) {
       setProfileRun({ running: false, rows: [], error: 'not_active', done: false });
       return;
@@ -116,30 +129,35 @@ export default function IranNetworkTools({ active }) {
       setProfileRun({ running: false, rows: [], error: 'unavailable', done: false });
       return;
     }
+    profileBusyRef.current = true;
     setProfileRun({ running: true, rows: [], error: null, done: false });
     const rows = [];
-    for (const target of profile.hosts) {
-      let result;
-      try {
-        result = await window.electron.diagnoseNetwork(target.host);
-      } catch {
-        result = { ok: false, error: 'failed' };
+    try {
+      for (const target of profile.hosts) {
+        let result;
+        try {
+          result = await window.electron.diagnoseNetwork(target.host);
+        } catch {
+          result = { ok: false, error: 'failed' };
+        }
+        if (!result || !result.ok) {
+          setProfileRun({ running: false, rows: rows.slice(), error: result && result.error || 'failed', done: false });
+          return;
+        }
+        rows.push({
+          name: target.name,
+          host: target.host,
+          ok: true,
+          kind: result.kind || 'unknown',
+          confidence: result.confidence || 'low',
+          evidence: result.evidence || {},
+        });
+        setProfileRun({ running: true, rows: rows.slice(), error: null, done: false });
       }
-      if (!result || !result.ok) {
-        setProfileRun({ running: false, rows: rows.slice(), error: result && result.error || 'failed', done: false });
-        return;
-      }
-      rows.push({
-        name: target.name,
-        host: target.host,
-        ok: true,
-        kind: result.kind || 'unknown',
-        confidence: result.confidence || 'low',
-        evidence: result.evidence || {},
-      });
-      setProfileRun({ running: true, rows: rows.slice(), error: null, done: false });
+      setProfileRun({ running: false, rows: rows.slice(), error: null, done: true });
+    } finally {
+      profileBusyRef.current = false;
     }
-    setProfileRun({ running: false, rows: rows.slice(), error: null, done: true });
   }
 
   const panelClass = 'mt-3 rounded-[var(--radius-sm)] border p-3';
@@ -222,13 +240,18 @@ export default function IranNetworkTools({ active }) {
         {benchmark.done && bestDns && (
           <p className="mb-0 mt-3 text-[12px] leading-relaxed" role="status" style={{ color: 'var(--ok)' }}>
             {fa
-              ? `کمترین زمان مشاهده‌شده: ${bestDns.label} با ${bestDns.median} میلی‌ثانیه. این فقط پیشنهاد آزمایشی است؛ هیچ سروری خودکار فعال نمی‌شود.`
-              : `Fastest observed: ${bestDns.label} at ${bestDns.median} ms. This is a measured suggestion only; no server is applied automatically.`}
+              ? `کمترین زمان مشاهده‌شده: ${bestDns.label} با ${bestDns.median} میلی‌ثانیه (${bestDns.scope === 'iran-network' ? 'مخصوص شبکه‌های دارای مسیر‌دهی اپراتور ایران' : 'سرور عمومی'}). این فقط پیشنهاد آزمایشی است؛ هیچ سروری خودکار فعال نمی‌شود.`
+              : `Fastest observed: ${bestDns.label} at ${bestDns.median} ms (${bestDns.scope === 'iran-network' ? 'Iranian ISP-routed networks only' : 'public endpoint'}). This is a measured suggestion only; no server is applied automatically.`}
           </p>
         )}
         {benchmark.done && !bestDns && (
           <p className="mb-0 mt-3 text-[12px]" role="status" style={{ color: 'var(--warn)' }}>
             {fa ? 'هیچ‌یک از سرورها در این نوبت پاسخ ندادند.' : 'None of the DNS servers answered in this run.'}
+          </p>
+        )}
+        {benchmark.error && (
+          <p className="mb-0 mt-2 text-[11.5px]" role="status" style={{ color: 'var(--warn)' }}>
+            {fa ? 'ابزار آزمایش DNS در این نسخه در دسترس نیست یا اجرای آزمایش کامل نشد.' : 'The DNS test bridge is unavailable or the benchmark could not be completed.'}
           </p>
         )}
       </details>
