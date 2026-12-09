@@ -44,6 +44,9 @@ jobs:
       - name: Download and verify official WinDivert driver
         run: npm run fetch:windivert
 
+      - name: Prepare temporary directory for Windows core tests
+        run: New-Item -ItemType Directory -Force -Path C:\\tmp | Out-Null
+
       - name: Run core engine tests
         run: npm run test:core
 
