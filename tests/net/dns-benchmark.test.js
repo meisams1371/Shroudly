@@ -24,8 +24,8 @@ const t = H.suite('dns-benchmark');
     { id: 'invalid', median: -1, successes: 2 },
   ];
   const ranked = B.rankDnsResults(rows);
-  t.ok(ranked.map((row) => row.id).join(',') === 'partial-fast,fast,slow',
-    'only measured results are ranked by latency');
+  t.ok(ranked.map((row) => row.id).join(',') === 'fast,slow,partial-fast',
+    'fully successful two-probe results rank ahead of partial one-probe results, then by latency');
   t.ok(B.bestDnsResult(rows).id === 'fast',
     'a fully successful two-probe result is preferred over a single partial win');
   t.ok(B.bestDnsResult([{ id: 'only', median: 7, successes: 1 }]).id === 'only',
