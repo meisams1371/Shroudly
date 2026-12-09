@@ -217,7 +217,7 @@ int main(void) {
     a.sin_family = AF_INET;
     a.sin_port = htons((uint16_t)port);
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    unsigned char hello[3] = { 5, 1, 0 }, reply[2] = { 0, 0 };
+    char hello[3] = { 5, 1, 0 }, reply[2] = { 0, 0 };
     CHECK(connect(s, (struct sockaddr *)&a, sizeof(a)) == 0);
     CHECK(send(s, hello, 3, 0) == 3);
     sock_set_timeouts(s, 3000);
