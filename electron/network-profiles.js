@@ -75,9 +75,9 @@ function summarizeServiceProfile(rows) {
     : DIAGNOSIS_PRIORITY.find((candidate) => kinds.includes(candidate)) || 'unknown';
   const unanimous = valid.length === (Array.isArray(rows) ? rows.length : 0)
     && kinds.every((item) => item === kind);
-  const confidence = unanimous && valid.every((row) => row.confidence === 'high')
-    ? 'high'
-    : unanimous ? 'medium' : 'low';
+  const confidence = !unanimous || kind === 'unknown' || valid.some((row) => row.confidence === 'low')
+    ? 'low'
+    : valid.every((row) => row.confidence === 'high') ? 'high' : 'medium';
   return {
     kind,
     confidence,
@@ -137,4 +137,4 @@ function serviceProfileGuidance(kind) {
   return SERVICE_PROFILE_GUIDANCE[kind] || SERVICE_PROFILE_GUIDANCE.unknown;
 }
 
-module.exports = { IRAN_SERVICE_PROFILES, summarizeServiceProfile  , serviceProfileGuidance };
+module.exports = { IRAN_SERVICE_PROFILES, summarizeServiceProfile, serviceProfileGuidance };
