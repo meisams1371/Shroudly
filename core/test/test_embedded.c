@@ -3,7 +3,8 @@
  * lines to another, no signal handlers, a run that returns when told to
  * stop (STOP, or the end of the command pipe), its port free again at once,
  * a second run in the same process on the same port, and nothing written to
- * a stream after its run has ended. POSIX only. */
+ * a stream after its run has ended. Uses POSIX pipes/poll or the Windows CRT
+ * pipe API, so the same lifecycle is exercised on desktop platforms. */
 #include "../src/engine.h"
 
 #include <pthread.h>
@@ -11,7 +12,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#ifdef _WIN32
+  #include <fcntl.h>
+  #include <io.h>
+#else
+  #include <poll.h>
+  #include <unistd.h>
+#endif
 
 static int fails = 0;
 #define CHECK(c) do{ if(!(c)){ printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } }while(0)
@@ -29,18 +36,60 @@ static void *runner(void *p) {
   return NULL;
 }
 
+static int fd_read(int fd, void *buf, unsigned int len) {
+#ifdef _WIN32
+  return _read(fd, buf, len);
+#else
+  return (int)read(fd, buf, len);
+#endif
+}
+
+static int fd_write(int fd, const void *buf, unsigned int len) {
+#ifdef _WIN32
+  return _write(fd, buf, len);
+#else
+  return (int)write(fd, buf, len);
+#endif
+}
+
+static int fd_close(int fd) {
+#ifdef _WIN32
+  return _close(fd);
+#else
+  return close(fd);
+#endif
+}
+
+static int make_pipe(int fds[2]) {
+#ifdef _WIN32
+  return _pipe(fds, 4096, _O_BINARY);
+#else
+  return pipe(fds);
+#endif
+}
+
 /* One line from f, waiting at most ~5 s; "" on timeout or end. */
 static void read_line(int fd, char *buf, size_t cap) {
   size_t n = 0;
   buf[0] = 0;
+#ifdef _WIN32
+  HANDLE h = (HANDLE)_get_osfhandle(fd);
+  if (h == INVALID_HANDLE_VALUE) return;
+#endif
   for (int waited = 0; n + 1 < cap && waited < 5000;) {
+#ifdef _WIN32
+    DWORD available = 0;
+    if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL)) break;
+    if (available == 0) { sleep_ms(100); waited += 100; continue; }
+#else
     struct pollfd p = { fd, POLLIN, 0 };
     if (poll(&p, 1, 100) <= 0) { waited += 100; continue; }
-    char c;
-    ssize_t k = read(fd, &c, 1);
+#endif
+    char ch;
+    int k = fd_read(fd, &ch, 1);
     if (k <= 0) break;
-    if (c == '\n') break;
-    buf[n++] = c;
+    if (ch == '\n') break;
+    buf[n++] = ch;
   }
   buf[n] = 0;
 }
@@ -73,7 +122,11 @@ static int free_port(void) {
 /* Starts a run on port; fills cmd (to write commands) and ev (to read lines). */
 static void start_run(pthread_t *th, run_arg *ra, char **argv, int argc, int *cmd_w, int *ev_r) {
   int cmd[2], ev[2];
-  CHECK(pipe(cmd) == 0 && pipe(ev) == 0);
+  if (make_pipe(cmd) != 0) { CHECK(0); return; }
+  if (make_pipe(ev) != 0) {
+    fd_close(cmd[0]); fd_close(cmd[1]);
+    CHECK(0); return;
+  }
   ra->argc = argc;
   ra->argv = argv;
   ra->in = fdopen(cmd[0], "r");
@@ -92,7 +145,13 @@ static void end_run(run_arg *ra) {
 }
 
 int main(void) {
+#ifndef _WIN32
   signal(SIGPIPE, SIG_IGN);
+#endif
+  if (plat_init() != 0) {
+    fprintf(stderr, "platform initialization failed\n");
+    return 1;
+  }
   int port = free_port();
   char ps[16];
   snprintf(ps, sizeof(ps), "%d", port);
@@ -106,7 +165,9 @@ int main(void) {
   char line[512], want[128];
 
   /* 1. A run: the ready line on its own stream, STATS answered, STOP returns. */
+#ifndef _WIN32
   void (*before_term)(int) = signal(SIGTERM, SIG_DFL);
+#endif
   pthread_t th;
   run_arg ra;
   int cmd_w, ev_r;
@@ -115,13 +176,15 @@ int main(void) {
   snprintf(want, sizeof(want), "{\"type\":\"ready\",\"port\":%d,", port);
   CHECK(strncmp(line, want, strlen(want)) == 0);
   CHECK(connect_ok(port));
-  CHECK(write(cmd_w, "STATS\n", 6) == 6);
+  CHECK(fd_write(cmd_w, "STATS\n", 6) == 6);
   read_line(ev_r, line, sizeof(line));
   CHECK(strncmp(line, "{\"type\":\"stats\",", 16) == 0);
   /* No signal handler of its own in another program's process. */
+#ifndef _WIN32
   void (*now_term)(int) = signal(SIGTERM, SIG_DFL);
   CHECK(now_term == SIG_DFL);
-  CHECK(write(cmd_w, "STOP\n", 5) == 5);
+#endif
+  CHECK(fd_write(cmd_w, "STOP\n", 5) == 5);
   read_line(ev_r, line, sizeof(line));
   CHECK(strcmp(line, "{\"type\":\"stopped\"}") == 0);
   pthread_join(th, NULL);
@@ -132,10 +195,10 @@ int main(void) {
   CHECK(!connect_ok(port));
   /* After the run, nothing reaches a stream (it is closed). */
   engine_printf("{\"type\":\"late\"}\n");
-  close(cmd_w);
-  char c;
-  CHECK(read(ev_r, &c, 1) == 0);
-  close(ev_r);
+  fd_close(cmd_w);
+  char ch;
+  CHECK(fd_read(ev_r, &ch, 1) == 0);
+  fd_close(ev_r);
   remove(auth);
   printf("  a run: ready, STATS, STOP, no signal handlers, port freed: OK\n");
 
@@ -162,13 +225,13 @@ int main(void) {
     CHECK(reply[0] == 5 && reply[1] == 0);
     sock_close(s);
   }
-  close(cmd_w);
+  fd_close(cmd_w);
   read_line(ev_r, line, sizeof(line));
   CHECK(strcmp(line, "{\"type\":\"stopped\"}") == 0);
   pthread_join(th, NULL);
   CHECK(ra.rc == 0);
   end_run(&ra);
-  close(ev_r);
+  fd_close(ev_r);
   printf("  a second run on the same port, options anew, ended by the end of its commands: OK\n");
 
   /* 3. A run whose options are refused returns at once with the program's
@@ -180,11 +243,14 @@ int main(void) {
   pthread_join(th, NULL);
   CHECK(ra.rc == 2);
   end_run(&ra);
-  close(cmd_w);
-  close(ev_r);
+  fd_close(cmd_w);
+  fd_close(ev_r);
   printf("  refused options: exit code 2, the reason on its stream: OK\n");
 
+#ifndef _WIN32
   signal(SIGTERM, before_term);
+#endif
+  plat_cleanup();
   if (fails == 0) { printf("EMBEDDED ENGINE TESTS PASSED\n"); return 0; }
   printf("%d FAILED\n", fails);
   return 1;
