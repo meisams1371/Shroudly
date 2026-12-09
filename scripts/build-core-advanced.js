@@ -31,7 +31,7 @@ const TARGETS = {
   // subsystem): started by its task it would otherwise open a console
   // window on the user's desktop for as long as it runs; what it says goes
   // to its status file, or to the pipes of whoever starts it.
-  'win32-x64':   { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core-adv.exe', libs: ['-lws2_32', '-ladvapi32', '-liphlpapi', '-lole32', '-loleaut32', '-Wl,--subsystem,windows'], feat: [] },
+  'win32-x64':   { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core-adv.exe', libs: ['-lws2_32', '-ladvapi32', '-liphlpapi', '-lbcrypt', '-lole32', '-loleaut32', '-Wl,--subsystem,windows'], feat: [] },
   // no win32-arm64: WinDivert ships no ARM64 driver
 };
 
