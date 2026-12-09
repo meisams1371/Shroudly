@@ -40,6 +40,10 @@ const t = H.suite('network-profiles');
   t.ok(empty.kind === 'unknown' && empty.confidence === 'low',
     'an empty result set is never reported as healthy');
 
+  const guidance = P.serviceProfileGuidance('national_only');
+  t.ok(guidance.fa && guidance.en && P.serviceProfileGuidance('unrecognized').fa,
+    'every diagnosis can present localized next-step guidance with a safe fallback');
+
   console.log(`network-profiles: ${t.count} passed`);
   process.exit(0);
 })();
