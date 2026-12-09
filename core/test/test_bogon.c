@@ -179,6 +179,10 @@ static int build_aaaa(uint8_t *b, const char *name, const uint8_t (*ips)[16], in
 }
 
 int main(void){
+  if (plat_init() != 0) {
+    fprintf(stderr, "platform initialization failed\n");
+    return 1;
+  }
   uint8_t b[512];
   doh_init(NULL,NULL);
 
@@ -520,6 +524,7 @@ int main(void){
     #undef V4
     fwd_stop(); }
 
+  plat_cleanup();
   if(fails==0){printf("ANTI-POISONING TESTS PASSED\n");return 0;}
   printf("%d FAILED\n",fails);return 1;
 }
