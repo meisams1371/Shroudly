@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { IRAN_DNS_PRESETS } from '../electron/iran-dns-presets';
-import { IRAN_SERVICE_PROFILES, summarizeServiceProfile } from '../electron/network-profiles';
+import { IRAN_SERVICE_PROFILES, serviceProfileGuidance, summarizeServiceProfile } from '../electron/network-profiles';
 
 const DIAG_COPY = {
   offline: ['اینترنت پایه در دسترس نیست', 'Basic internet connectivity unavailable'],
@@ -282,6 +282,16 @@ export default function IranNetworkTools({ active }) {
                   {fa ? 'اطمینان' : 'Confidence'}: {row.confidence}
                   {row.evidence.durationMs ? ` · ${Math.round(row.evidence.durationMs / 100) / 10}s` : ''}
                 </p>
+                {(row.evidence.forgedCount > 0 || row.evidence.ipReachability !== null || (row.evidence.conflicts && row.evidence.conflicts.length > 0)) && (
+                  <p className="mb-0 mt-1 text-[10.5px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
+                    {row.evidence.forgedCount > 0 && (fa ? `DNS دستکاری‌شده: ${row.evidence.forgedCount}` : `Forged DNS answers: ${row.evidence.forgedCount}`)}
+                    {row.evidence.ipReachability === true && (fa ? ' · IP مقصد در دسترس' : ' · Target IP reachable')}
+                    {row.evidence.ipReachability === false && (fa ? ' · IP مقصد در دسترس نبود' : ' · Target IP unreachable')}
+                    {row.evidence.conflicts && row.evidence.conflicts.length > 0 && (fa
+                      ? ` · ابزارهای متداخل: ${row.evidence.conflicts.join(', ')}`
+                      : ` · Conflicting tools: ${row.evidence.conflicts.join(', ')}`)}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -304,6 +314,9 @@ export default function IranNetworkTools({ active }) {
               {fa
                 ? `${aggregate.checked} از ${aggregate.total} دامنه بررسی شد؛ سطح اطمینان تجمیعی: ${aggregate.confidence}.`
                 : `${aggregate.checked} of ${aggregate.total} hosts checked; aggregate confidence: ${aggregate.confidence}.`}
+            </p>
+            <p className="mb-0 mt-2 text-[11.5px] leading-relaxed" style={{ color: 'var(--text-dim)' }}>
+              {fa ? serviceProfileGuidance(aggregate.kind).fa : serviceProfileGuidance(aggregate.kind).en}
             </p>
           </div>
         )}
