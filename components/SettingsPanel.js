@@ -213,7 +213,7 @@ function DnsServer({ value, onSave }) {
   }, [saved && saved.kind, saved && saved.server, saved && saved.strict, saved && saved.proxy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (k) => {
-    setKind(k); setState(null);
+    setKind(k); setPresetId(''); setState(null);
     if (k === 'auto') { if (saved) onSave(null); return; }
     if (saved && saved.kind === k) setText(saved.server);
     else if (!saved || saved.kind !== k) setText('');
@@ -230,6 +230,7 @@ function DnsServer({ value, onSave }) {
   };
   const current = DNS_KINDS.find((k) => k.value === kind);
   const proxyNow = proxyFor(kind) ? proxy.trim() : '';
+  const selectedPreset = IRAN_DNS_PRESETS.find((p) => p.id === presetId);
   const dirty = !saved || saved.kind !== kind || saved.server !== text.trim() || (saved.proxy || '') !== proxyNow;
   const anyway = state && state.tried === `${kind} ${text.trim()} ${proxyNow}` && !state.invalid;
 
@@ -248,6 +249,9 @@ function DnsServer({ value, onSave }) {
         }}
       />
       <p className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--text-faint)' }}>{language === 'fa' ? 'DNS به‌تنهایی فیلترشکن نیست و IP عمومی را تغییر نمی‌دهد؛ هر سرور قبل از فعال‌شدن آزمایش می‌شود.' : 'DNS alone is not a VPN and does not change your public IP. Each preset is tested before it is enabled.'}</p>
+      {selectedPreset && selectedPreset.scope === 'iran-network' && (
+        <p className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--warn)' }}>{language === 'fa' ? 'این IP خصوصی (10.202.x.x) فقط در شبکه‌هایی کار می‌کند که اپراتور مسیر آن را فراهم کرده باشد؛ خارج از آن شبکه‌ها معمولاً قابل دسترسی نیست.' : 'This private 10.202.x.x address works only on networks whose ISP routes it; it is usually unreachable elsewhere.'}</p>
+      )}
       <Select
         value={kind}
         ariaLabelledBy={labelId}
