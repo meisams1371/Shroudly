@@ -51,8 +51,10 @@ jobs:
       - name: Run core engine tests
         run: npm run test:core
 
-      - name: Run network regression tests
-        run: npm run test:net
+      # The full multi-platform network suite runs in Tests. Keep the
+      # installer gate focused on the Windows-specific crash/restore paths.
+      - name: Run Windows watchdog and process-routing regression tests
+        run: node tests/net/run.js watchdog apps engine-manager
 
       - name: Check translations and generated policy
         run: npm run check:translations
