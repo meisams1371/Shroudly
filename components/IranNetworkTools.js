@@ -324,7 +324,9 @@ export default function IranNetworkTools({ active }) {
               ? (fa ? 'حفاظت Shroudly فعال نیست؛ ابتدا آن را روشن کنید.' : 'Shroudly protection is not active; turn it on first.')
               : profileRun.error === 'unavailable'
                 ? (fa ? 'این قابلیت در نسخهٔ فعلی در دسترس نیست.' : 'This feature is unavailable in this build.')
-                : (fa ? 'یکی از بررسی‌ها کامل نشد؛ نتایج ناقص را سالم تلقی نکنید.' : 'A check did not complete; incomplete results must not be treated as healthy.')}
+                : profileRun.error === 'busy'
+                  ? (fa ? 'یک تشخیص شبکهٔ دیگر در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.' : 'Another network diagnosis is already running; retry after it completes.')
+                  : (fa ? 'یکی از بررسی‌ها کامل نشد؛ نتایج ناقص را سالم تلقی نکنید.' : 'A check did not complete; incomplete results must not be treated as healthy.')}
           </p>
         )}
         {profileRun.done && (
