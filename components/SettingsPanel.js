@@ -9,6 +9,7 @@ import {
   SpinnerIcon, XCircleIcon, ZapIcon,
 } from './icons';
 import Select from './Select';
+import { IRAN_DNS_PRESETS } from '../electron/iran-dns-presets';
 import { NOT_FROM } from './helpNudge';
 import { probeView } from './probeView';
 import { OWN_SERVER_ERRORS, OWN_SERVER_WHY, OWN_SERVER_UNSUPPORTED, maskLink, serverShown, abroadHint } from './ownServerText';
@@ -193,9 +194,10 @@ const DNS_ERRORS = { empty: 'dnsErrorEmpty', url: 'dnsErrorUrl', host: 'dnsError
 const proxyFor = (kind) => kind !== 'auto' && kind !== 'udp';
 
 function DnsServer({ value, onSave }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const labelId = useId();
   const saved = value && typeof value === 'object' ? value : null;
+  const [presetId, setPresetId] = useState('');
   const [kind, setKind] = useState(saved ? saved.kind : 'auto');
   const [text, setText] = useState(saved ? saved.server : '');
   const [strict, setStrict] = useState(!!(saved && saved.strict));
@@ -206,6 +208,8 @@ function DnsServer({ value, onSave }) {
     setText(saved ? saved.server : '');
     setStrict(!!(saved && saved.strict));
     setProxy((saved && saved.proxy) || '');
+    const matched = saved && IRAN_DNS_PRESETS.find((p) => p.kind === saved.kind && p.server === saved.server);
+    setPresetId(matched ? matched.id : '');
   }, [saved && saved.kind, saved && saved.server, saved && saved.strict, saved && saved.proxy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (k) => {
@@ -232,6 +236,18 @@ function DnsServer({ value, onSave }) {
   return (
     <div className="py-2.5">
       <p id={labelId} className="mb-1.5 text-[14px] font-medium leading-snug" style={{ color: 'var(--text)' }}>{t('dnsServer')}</p>
+      <p className="mb-1 mt-2 text-[12.5px] font-medium" style={{ color: 'var(--text-dim)' }}>{language === 'fa' ? 'سرورهای آمادهٔ DNS ایران' : 'Iranian DNS presets'}</p>
+      <Select
+        value={presetId}
+        options={[{ value: '', label: language === 'fa' ? 'انتخاب سرور آماده…' : 'Choose a preset…' }, ...IRAN_DNS_PRESETS.map((p) => ({ value: p.id, label: p.label }))]}
+        onChange={(id) => {
+          const p = IRAN_DNS_PRESETS.find((item) => item.id === id);
+          setPresetId(id);
+          setState(null);
+          if (p) { setKind(p.kind); setText(p.server); setProxy(''); setStrict(false); }
+        }}
+      />
+      <p className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--text-faint)' }}>{language === 'fa' ? 'DNS به‌تنهایی فیلترشکن نیست و IP عمومی را تغییر نمی‌دهد؛ هر سرور قبل از فعال‌شدن آزمایش می‌شود.' : 'DNS alone is not a VPN and does not change your public IP. Each preset is tested before it is enabled.'}</p>
       <Select
         value={kind}
         ariaLabelledBy={labelId}
@@ -242,7 +258,7 @@ function DnsServer({ value, onSave }) {
         <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !(state && state.testing)) use(); }}>
           <input
             value={text}
-            onChange={(e) => { setText(e.target.value); if (state && !state.testing) setState(null); }}
+            onChange={(e) => { setText(e.target.value); setPresetId(''); if (state && !state.testing) setState(null); }}
             placeholder={current ? current.example : ''}
             aria-label={t('dnsServer')}
             dir="ltr"
