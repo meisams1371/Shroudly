@@ -445,7 +445,7 @@ int main(void) {
   /* 10. the --auth-file and the comparison of what a client gives */
   {
     engine_config c; memset(&c, 0, sizeof(c));
-    const char *path = "/tmp/shroudly_test_auth";
+    const char *path = ".test-tmp/shroudly_test_auth";
     struct { const char *body; int ok; const char *u, *p; } cases[] = {
       { "user:pa:ss\n", 1, "user", "pa:ss" },
       { "u:p", 1, "u", "p" },
