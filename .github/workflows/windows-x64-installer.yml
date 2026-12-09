@@ -1,0 +1,56 @@
+name: Windows x64 installer
+
+# Build an unsigned Windows x64 installer from the selected ref.
+# Manual only; this workflow never publishes a GitHub Release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-x64-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Shroudly Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build native network engine
+        run: npm run build:core
+
+      - name: Check translations and generated policy
+        run: npm run check:translations
+
+      - name: Build desktop UI
+        run: npm run build
+
+      - name: Package Windows x64 installer
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: Shroudly-Windows-x64-Setup
+          path: dist/*-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
