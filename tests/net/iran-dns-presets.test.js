@@ -18,7 +18,7 @@ const t = H.suite('iran-dns-presets');
   }
 
   const privateOnes = P.IRAN_DNS_PRESETS.filter((p) => p.scope === 'iran-network');
-  t.ok(privateOnes.length >= 2 && privateOnes.every((p) => /^10\\.202\\./.test(p.server)),
+  t.ok(privateOnes.length >= 2 && privateOnes.every((p) => /^10\.202\./.test(p.server)),
     'private 10.202 addresses are clearly marked as Iranian-network-only');
 
   const selected = P.settingsForIranDnsPreset('shecan-doh');
