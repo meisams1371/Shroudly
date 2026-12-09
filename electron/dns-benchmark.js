@@ -21,8 +21,9 @@ function rankDnsResults(rows) {
     .filter((row) => row && typeof row.median === 'number' && Number.isFinite(row.median)
       && row.median >= 0 && Number.isInteger(row.successes) && row.successes > 0)
     .slice()
-    .sort((a, b) => Number(a.median) - Number(b.median)
+    .sort((a, b) => Number(b.successes >= 2) - Number(a.successes >= 2)
       || Number(b.successes) - Number(a.successes)
+      || Number(a.median) - Number(b.median)
       || String(a.id || '').localeCompare(String(b.id || '')));
 }
 
