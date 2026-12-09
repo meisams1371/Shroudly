@@ -9,7 +9,7 @@ TEST_TMP ?= .test-tmp
 
 UNAME_S := $(shell uname -s)
 ifeq ($(OS),Windows_NT)
-  LDLIBS = -lws2_32 -liphlpapi
+  LDLIBS = -lws2_32 -liphlpapi -lbcrypt
   BIN    = shroudly-core.exe
 endif
 
