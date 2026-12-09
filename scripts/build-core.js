@@ -89,7 +89,7 @@ function buildNative() {
       execFileSync('cl', ['/nologo', '/O2', '/std:c11', ...sources, `/Fe:${out}`, '/link', ...libs], { stdio: 'inherit' });
       return out;
     } catch { /* fall through */ }
-    execFileSync('clang', ['-std=c11', '-O2', '-o', out, ...sources, '-lws2_32', '-liphlpapi'], { stdio: 'inherit' });
+    execFileSync('clang', ['-std=c11', '-O2', '-o', out, ...sources, '-lws2_32', '-liphlpapi', '-lbcrypt'], { stdio: 'inherit' });
     return out;
   }
 
