@@ -718,6 +718,7 @@ export default function SettingsPanel({ active = false }) {
   const [diagnosisBusy, setDiagnosisBusy] = useState(false);
   const [diagnosisResult, setDiagnosisResult] = useState(null);
   const [diagnosisError, setDiagnosisError] = useState(null);
+  const [startThenDiagnose, setStartThenDiagnose] = useState(false);
   const [advInfo, setAdvInfo] = useState({ available: false, active: false, reason: null, reasonCode: null });
   const [repairState, setRepairState] = useState(null);   // 'busy' | { missing, flushed, restarted }
   const [advBusy, setAdvBusy] = useState(false);
@@ -920,6 +921,7 @@ export default function SettingsPanel({ active = false }) {
     setProbeResult(null);
     setDiagnosisResult(null);
     setDiagnosisError(null);
+    setStartThenDiagnose(false);
     setAdvError(null);
     setTestNote(null);
     if (!active && !started) { setTestNote('needsProtection'); return; }
@@ -936,13 +938,13 @@ export default function SettingsPanel({ active = false }) {
     try { await window.electron.probeHost(host); } catch {}
   }
 
-  async function runDiagnosis() {
+  async function runDiagnosis(started = false) {
     const host = normalizeHost(testHost);
     if (!host || diagnosisBusy || testing) return;
     setDiagnosisResult(null);
     setDiagnosisError(null);
     setTestNote(null);
-    if (!active) { setTestNote('needsProtection'); return; }
+    if (!active && !started) { setStartThenDiagnose(true); setTestNote('needsProtection'); return; }
     if (typeof window === 'undefined' || !window.electron?.diagnoseNetwork) {
       setDiagnosisError('failed');
       return;
@@ -962,11 +964,16 @@ export default function SettingsPanel({ active = false }) {
   // Protection off: started from here, and the test then runs by itself.
   async function startAndTest() {
     if (!window.electron?.startDPI) return;
+    const diagnoseAfterStart = startThenDiagnose;
+    setStartThenDiagnose(false);
     setStartingTest(true);
     let ok = false;
     try { ok = !!(await window.electron.startDPI())?.success; } catch {}
     setStartingTest(false);
-    if (ok) runTest(true);
+    if (ok) {
+      if (diagnoseAfterStart) runDiagnosis(true);
+      else runTest(true);
+    }
   }
 
   async function refreshAdv() {
@@ -1133,8 +1140,8 @@ export default function SettingsPanel({ active = false }) {
                 </p>
                 <p className="mt-2 text-[11.5px] leading-snug" style={{ color: 'var(--text-faint)' }}>
                   {language === 'fa'
-                    ? `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} پاسخ؛ IP مقصد: ${diagnosisResult.evidence.ipReachability === true ? 'قابل دسترسی' : diagnosisResult.evidence.ipReachability === false ? 'غیرقابل دسترسی' : 'نامشخص'}؛ اطمینان: ${diagnosisResult.confidence === 'high' ? 'زیاد' : diagnosisResult.confidence === 'medium' ? 'متوسط' : 'کم'}.`
-                    : `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} answers; target IPs: ${diagnosisResult.evidence.ipReachability === true ? 'reachable' : diagnosisResult.evidence.ipReachability === false ? 'unreachable' : 'unknown'}; confidence: ${diagnosisResult.confidence}.`}
+                    ? `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} پاسخ، ${diagnosisResult.evidence.forgedCount} پاسخ جعلی؛ IP مقصد: ${diagnosisResult.evidence.ipReachability === true ? 'قابل دسترسی' : diagnosisResult.evidence.ipReachability === false ? 'غیرقابل دسترسی' : 'نامشخص'}؛ اطمینان: ${diagnosisResult.confidence === 'high' ? 'زیاد' : diagnosisResult.confidence === 'medium' ? 'متوسط' : 'کم'}.`
+                    : `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} answers, ${diagnosisResult.evidence.forgedCount} forged; target IPs: ${diagnosisResult.evidence.ipReachability === true ? 'reachable' : diagnosisResult.evidence.ipReachability === false ? 'unreachable' : 'unknown'}; confidence: ${diagnosisResult.confidence}.`}
                 </p>
                 {diagnosisResult.evidence.conflicts.length > 0 && (
                   <p className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--warn)' }}>
