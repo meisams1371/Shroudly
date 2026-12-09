@@ -2168,7 +2168,7 @@ static int same_ci(const char *a, const char *b);
 
 static int fambad_find(const char *host) {
   for (int i = 0; i < FAMBAD_SLOTS; i++)
-    if (g_fambad[i].used && !same_ci(g_fambad[i].host, host)) return i;
+    if (g_fambad[i].used && same_ci(g_fambad[i].host, host)) return i;
   return -1;
 }
 
