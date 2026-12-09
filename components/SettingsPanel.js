@@ -242,7 +242,7 @@ function DnsServer({ value, onSave }) {
       <Select
         ariaLabelledBy={presetLabelId}
         value={presetId}
-        options={[{ value: '', label: language === 'fa' ? 'انتخاب سرور آماده…' : 'Choose a preset…' }, ...IRAN_DNS_PRESETS.map((p) => ({ value: p.id, label: p.label }))]}
+        options={[{ value: '', label: language === 'fa' ? 'انتخاب سرور آماده…' : 'Choose a preset…' }, ...IRAN_DNS_PRESETS.map((p) => ({ value: p.id, label: language === 'fa' ? p.label : p.labelEn }))]}
         onChange={(id) => {
           const p = IRAN_DNS_PRESETS.find((item) => item.id === id);
           setPresetId(id);
