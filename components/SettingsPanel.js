@@ -65,6 +65,49 @@ const ADV_ERROR_KEYS = {
 };
 const PROBE_TIMEOUT_MS = 25000;
 
+const DIAGNOSIS_COPY = {
+  offline: {
+    fa: { title: 'اتصال پایه به اینترنت برقرار نیست', body: 'اتصال مستقیم به مقصدهای کنترل پاسخ نداد. فعلاً نمی‌توان مشکل همین سایت را از قطعی اینترنت جدا کرد؛ اتصال Wi‑Fi، روتر یا شبکه را بررسی کنید.' },
+    en: { title: 'Basic internet connectivity is unavailable', body: 'Direct connections to independent control addresses failed. Check Wi-Fi, your router or network before treating this as a site-specific block.' },
+  },
+  geo: {
+    fa: { title: 'محدودیت جغرافیایی از سمت خود سرویس', body: 'پاسخ HTTPS صریحاً محدودیت کشور یا منطقه را نشان داد (HTTP 451 یا پیام شناخته‌شدهٔ عدم ارائهٔ سرویس). تغییر DNS یا روش ضد DPI این محدودیت را برطرف نمی‌کند.' },
+    en: { title: 'The service itself applies a regional restriction', body: 'The HTTPS response explicitly refused service by country or region (HTTP 451 or a recognized regional refusal). DNS changes and DPI techniques cannot remove that restriction.' },
+  },
+  dns_poison: {
+    fa: { title: 'پاسخ جعلی یا دستکاری DNS شناسایی شد', body: 'DNS سیستم برای دامنه‌های آزمایشی، نشانی‌های شناخته‌شدهٔ صفحهٔ مسدودسازی یا نشانی‌های غیرعمومی برگرداند. محافظت DNS رمزگذاری‌شده را روشن نگه دارید.' },
+    en: { title: 'Forged or altered DNS answers were detected', body: 'The system resolver returned known block-page or non-public addresses for diagnostic domains. Keep Shroudly’s encrypted DNS protection enabled.' },
+  },
+  dns_unavailable: {
+    fa: { title: 'DNS سیستم پاسخ‌گو نیست', body: 'اتصال مستقیم اینترنت برقرار است، اما هیچ‌یک از دامنه‌های آزمایشی با DNS سیستم پاسخ نگرفت. مشکل به resolver یا مسیر DNS مربوط است؛ DNS رمزگذاری‌شده می‌تواند کمک کند.' },
+    en: { title: 'The system DNS resolver is not answering', body: 'Direct IP connectivity works, but none of the diagnostic domains resolved through system DNS. The resolver or DNS path is likely at fault; encrypted DNS may help.' },
+  },
+  dns_target: {
+    fa: { title: 'اختلال DNS برای همین دامنه', body: 'بررسی مستقیم دامنه در مرحلهٔ DNS شکست خورد، اما مسیر Shroudly توانست اتصال را برقرار کند. محافظت DNS رمزگذاری‌شده را روشن نگه دارید.' },
+    en: { title: 'A DNS problem affects this hostname', body: 'The direct lookup failed at the DNS stage while Shroudly could reach the host. Keep encrypted DNS protection enabled.' },
+  },
+  ip_block: {
+    fa: { title: 'احتمال مسدودسازی IP مقصد', body: 'اتصال مستقیم به IPهای فعلی دامنه برقرار نشد، درحالی‌که مقصدهای کنترل اینترنت پاسخ دادند. این الگو با مسدودسازی IP سازگار است؛ البته اختلال موقت سرور هم ممکن است.' },
+    en: { title: 'The destination IPs may be blocked', body: 'Direct connections to the hostname’s current IP addresses failed while independent internet controls answered. This fits IP-level blocking, though a server outage can look similar.' },
+  },
+  tls_filter: {
+    fa: { title: 'احتمال فیلتر TLS یا DPI', body: 'IP مقصد قابل دسترسی بود، اما اتصال مستقیم در مرحلهٔ TLS شکست خورد. این الگو با فیلتر SNI/TLS سازگار است؛ حالت خودکار و در صورت نیاز Advanced را بررسی کنید.' },
+    en: { title: 'TLS or DPI filtering is likely', body: 'The destination IP answered, but the direct TLS handshake failed. This is consistent with SNI/TLS filtering; use Auto mode and consider Advanced mode if needed.' },
+  },
+  connection_cut: {
+    fa: { title: 'اتصال برقرار شد، اما پاسخ صفحه نرسید', body: 'TLS برقرار شد ولی سایت به درخواست صفحه پاسخ نداد. این نتیجه به‌تنهایی بین محدودیت منطقه‌ای، فیلتر اتصال و اختلال خود سرویس تمایز قطعی نمی‌دهد.' },
+    en: { title: 'The connection formed, but the page did not answer', body: 'TLS completed but the page request received no answer. This alone cannot distinguish a regional restriction, connection filtering or a service-side outage.' },
+  },
+  clear: {
+    fa: { title: 'مانع شبکه‌ای مشخصی پیدا نشد', body: 'اتصال مستقیم TLS برقرار شد و محدودیت جغرافیایی صریحی شناسایی نشد. مشکل ممکن است در مرورگر، برنامه، مسیر فرعی سایت یا نشست ورود باشد.' },
+    en: { title: 'No clear network block was found', body: 'The direct TLS connection succeeded and no explicit regional refusal was detected. The issue may be in the browser, app, a secondary site resource or the sign-in session.' },
+  },
+  unknown: {
+    fa: { title: 'شواهد برای تشخیص قطعی کافی نیست', body: 'نتایج برای تفکیک علت کافی نبودند. اتصال را دوباره بررسی کنید؛ گزارش محلی Shroudly جزئیات بیشتری دارد.' },
+    en: { title: 'There is not enough evidence for a diagnosis', body: 'The checks did not provide enough evidence to distinguish the cause. Try again; Shroudly’s local log contains additional detail.' },
+  },
+};
+
 function advReasonText(info, t) {
   const key = info && ADV_REASON_KEYS[info.reasonCode];
   if (key) return t(key);
@@ -672,6 +715,9 @@ export default function SettingsPanel({ active = false }) {
   const [testNote, setTestNote] = useState(null);     // 'needsProtection' | 'noAnswer'
   const [startingTest, setStartingTest] = useState(false);
   const [probeResult, setProbeResult] = useState(null);
+  const [diagnosisBusy, setDiagnosisBusy] = useState(false);
+  const [diagnosisResult, setDiagnosisResult] = useState(null);
+  const [diagnosisError, setDiagnosisError] = useState(null);
   const [advInfo, setAdvInfo] = useState({ available: false, active: false, reason: null, reasonCode: null });
   const [repairState, setRepairState] = useState(null);   // 'busy' | { missing, flushed, restarted }
   const [advBusy, setAdvBusy] = useState(false);
@@ -872,6 +918,8 @@ export default function SettingsPanel({ active = false }) {
     const host = normalizeHost(testHost);
     if (!host || testing) return;
     setProbeResult(null);
+    setDiagnosisResult(null);
+    setDiagnosisError(null);
     setAdvError(null);
     setTestNote(null);
     if (!active && !started) { setTestNote('needsProtection'); return; }
@@ -886,6 +934,29 @@ export default function SettingsPanel({ active = false }) {
       setTestNote('noAnswer');
     }, PROBE_TIMEOUT_MS);
     try { await window.electron.probeHost(host); } catch {}
+  }
+
+  async function runDiagnosis() {
+    const host = normalizeHost(testHost);
+    if (!host || diagnosisBusy || testing) return;
+    setDiagnosisResult(null);
+    setDiagnosisError(null);
+    setTestNote(null);
+    if (!active) { setTestNote('needsProtection'); return; }
+    if (typeof window === 'undefined' || !window.electron?.diagnoseNetwork) {
+      setDiagnosisError('failed');
+      return;
+    }
+    setDiagnosisBusy(true);
+    try {
+      const result = await window.electron.diagnoseNetwork(host);
+      if (result && result.ok) setDiagnosisResult(result);
+      else setDiagnosisError(result && result.error || 'failed');
+    } catch {
+      setDiagnosisError('failed');
+    } finally {
+      setDiagnosisBusy(false);
+    }
   }
 
   // Protection off: started from here, and the test then runs by itself.
@@ -983,7 +1054,7 @@ export default function SettingsPanel({ active = false }) {
           >
             <input
               value={testHost}
-              onChange={(e) => setTestHost(e.target.value)}
+              onChange={(e) => { setTestHost(e.target.value); setDiagnosisResult(null); setDiagnosisError(null); }}
               placeholder={t('testPlaceholder')}
               aria-label={t('testSite')}
               dir="ltr"
@@ -1001,6 +1072,15 @@ export default function SettingsPanel({ active = false }) {
             >
               {testing && <SpinnerIcon className="spin h-4 w-4" />}
               <span>{testing ? t('testing') : t('test')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={runDiagnosis}
+              disabled={!testHost.trim() || !!testing || diagnosisBusy}
+              className="btn btn-ghost flex-[0_0_auto] rounded-[var(--radius-sm)] px-3 py-2.5 text-[13px] font-semibold"
+            >
+              {diagnosisBusy && <SpinnerIcon className="spin h-4 w-4" />}
+              <span>{diagnosisBusy ? (language === 'fa' ? 'در حال تشخیص…' : 'Diagnosing…') : (language === 'fa' ? 'تشخیص علت' : 'Diagnose cause')}</span>
             </button>
           </form>
 
@@ -1020,6 +1100,52 @@ export default function SettingsPanel({ active = false }) {
             <div className="mt-3"><Notice tone="warn" Icon={AlertTriangleIcon}><p style={{ color: 'var(--text-dim)' }}>{t('probeNoAnswer')}</p></Notice></div>
           )}
 
+          {diagnosisBusy && (
+            <div className="mt-3">
+              <Notice tone="info" Icon={InfoIcon}>
+                <p style={{ color: 'var(--text-dim)' }}>{language === 'fa' ? 'در حال بررسی DNS، دسترسی IP، TLS و پاسخ سرویس هستیم. این بررسی فقط روی همین رایانه اجرا می‌شود.' : 'Checking DNS, IP reachability, TLS and the service response. These checks run locally on this computer.'}</p>
+              </Notice>
+            </div>
+          )}
+          {diagnosisError && (
+            <div className="mt-3">
+              <Notice tone="warn" Icon={AlertTriangleIcon}>
+                <p style={{ color: 'var(--text-dim)' }}>{diagnosisError === 'invalid_host'
+                  ? (language === 'fa' ? 'نام دامنه معتبر نیست؛ یک دامنه مانند example.com وارد کنید.' : 'That hostname is not valid. Enter a domain such as example.com.')
+                  : diagnosisError === 'not_active'
+                    ? (language === 'fa' ? 'برای تشخیص کامل، ابتدا محافظت Shroudly را روشن کنید.' : 'Turn on Shroudly protection before running the full diagnosis.')
+                    : (language === 'fa' ? 'تشخیص شبکه کامل نشد. زبانهٔ گزارش‌ها را برای جزئیات ببینید.' : 'The diagnosis could not be completed. Check the Logs tab for details.')}</p>
+              </Notice>
+            </div>
+          )}
+          {diagnosisResult && (
+            <div className="mt-3">
+              <Notice
+                tone={diagnosisResult.kind === 'clear' ? 'ok' : ['offline', 'unknown'].includes(diagnosisResult.kind) ? 'info' : 'warn'}
+                Icon={diagnosisResult.kind === 'clear' ? CheckCircleIcon : diagnosisResult.kind === 'unknown' || diagnosisResult.kind === 'offline' ? InfoIcon : AlertTriangleIcon}
+              >
+                <p className="mb-1 font-semibold" style={{ color: 'var(--text)' }}>
+                  <span dir="ltr" className="mono">{diagnosisResult.host}</span>
+                  <span>: {(DIAGNOSIS_COPY[diagnosisResult.kind] || DIAGNOSIS_COPY.unknown)[language === 'fa' ? 'fa' : 'en'].title}</span>
+                </p>
+                <p className="text-[12.5px] leading-snug" style={{ color: 'var(--text-dim)' }}>
+                  {(DIAGNOSIS_COPY[diagnosisResult.kind] || DIAGNOSIS_COPY.unknown)[language === 'fa' ? 'fa' : 'en'].body}
+                </p>
+                <p className="mt-2 text-[11.5px] leading-snug" style={{ color: 'var(--text-faint)' }}>
+                  {language === 'fa'
+                    ? `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} پاسخ؛ IP مقصد: ${diagnosisResult.evidence.ipReachability === true ? 'قابل دسترسی' : diagnosisResult.evidence.ipReachability === false ? 'غیرقابل دسترسی' : 'نامشخص'}؛ اطمینان: ${diagnosisResult.confidence === 'high' ? 'زیاد' : diagnosisResult.confidence === 'medium' ? 'متوسط' : 'کم'}.`
+                    : `DNS: ${diagnosisResult.evidence.dnsAnswered}/${diagnosisResult.evidence.dnsAsked} answers; target IPs: ${diagnosisResult.evidence.ipReachability === true ? 'reachable' : diagnosisResult.evidence.ipReachability === false ? 'unreachable' : 'unknown'}; confidence: ${diagnosisResult.confidence}.`}
+                </p>
+                {diagnosisResult.evidence.conflicts.length > 0 && (
+                  <p className="mt-1 text-[11.5px] leading-snug" style={{ color: 'var(--warn)' }}>
+                    {language === 'fa'
+                      ? `ابزارهای فعالِ دارای احتمال تداخل: ${diagnosisResult.evidence.conflicts.join('، ')}`
+                      : `Potentially conflicting tools detected: ${diagnosisResult.evidence.conflicts.join(', ')}`}
+                  </p>
+                )}
+              </Notice>
+            </div>
+          )}
           {probeResult && (
             <div className="mt-3 flex flex-col gap-2" aria-live="polite">
               {probeShown.refused && (
