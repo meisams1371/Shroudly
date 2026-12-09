@@ -86,4 +86,55 @@ function summarizeServiceProfile(rows) {
   };
 }
 
-module.exports = { IRAN_SERVICE_PROFILES, summarizeServiceProfile };
+const SERVICE_PROFILE_GUIDANCE = Object.freeze({
+  offline: Object.freeze({
+    fa: 'ابتدا Wi‑Fi، روتر و اتصال پایه را بررسی کنید؛ تغییر DNS یا روش ضد DPI جای اینترنت قطع‌شده را نمی‌گیرد.',
+    en: 'Check Wi-Fi, the router and basic connectivity first; DNS or DPI settings cannot restore a disconnected network.',
+  }),
+  national_only: Object.freeze({
+    fa: 'این الگو با دسترسی صرفاً داخلی سازگار است؛ تغییر DNS یا روش‌های ضد DPI به‌تنهایی دسترسی بین‌المللی را بازنمی‌گرداند.',
+    en: 'This fits a domestic-network-only outage; changing DNS or DPI settings alone cannot restore international connectivity.',
+  }),
+  dns_poison: Object.freeze({
+    fa: 'محافظت DNS رمزگذاری‌شده را روشن نگه دارید و resolver انتخابی را جداگانه آزمایش کنید.',
+    en: 'Keep encrypted DNS protection enabled and test the selected resolver separately.',
+  }),
+  dns_unavailable: Object.freeze({
+    fa: 'مسیر DNS سیستم یا resolver را بررسی کنید؛ مقایسهٔ DNS را اجرا کنید و فقط پس از مشاهدهٔ پاسخ معتبر، سرور را دستی انتخاب کنید.',
+    en: 'Check the system DNS path; run the DNS benchmark and manually choose a server only after it returns valid answers.',
+  }),
+  geo: Object.freeze({
+    fa: 'سرویس صریحاً محدودیت منطقه‌ای اعلام کرده است؛ DNS یا تغییر مسیر شبکه این محدودیت سمت سرویس را برطرف نمی‌کند.',
+    en: 'The service explicitly reports a regional restriction; DNS or network routing changes do not remove a service-side restriction.',
+  }),
+  ip_block: Object.freeze({
+    fa: 'اتصال IP مقصد را در زمان دیگری یا از شبکه‌ای مستقل مقایسه کنید؛ اختلال موقت سرور هم می‌تواند همین الگو را ایجاد کند.',
+    en: 'Compare target-IP reachability later or from another network; a temporary server fault can produce the same pattern.',
+  }),
+  tls_filter: Object.freeze({
+    fa: 'حالت خودکار Shroudly را بررسی کنید؛ تشخیص TLS به‌تنهایی علت قطعی را ثابت نمی‌کند.',
+    en: 'Check Shroudly Auto mode; a TLS-stage failure alone does not prove a single cause.',
+  }),
+  dns_target: Object.freeze({
+    fa: 'محافظت DNS رمزگذاری‌شده را روشن نگه دارید و resolver را با ابزار مقایسه بسنجید.',
+    en: 'Keep encrypted DNS protection enabled and compare available resolvers.',
+  }),
+  connection_cut: Object.freeze({
+    fa: 'آزمایش را دوباره اجرا کنید و وضعیت همان سرویس را از یک شبکهٔ مستقل مقایسه کنید؛ توقف اتصال به‌تنهایی تشخیص قطعی نیست.',
+    en: 'Repeat the check and compare the service from an independent network; a stalled connection is not a definitive diagnosis.',
+  }),
+  clear: Object.freeze({
+    fa: 'مسیر پایهٔ شبکه پاسخ داده است؛ مرورگر، نشست ورود، برنامه یا endpointهای فرعی را بررسی کنید.',
+    en: 'The basic network path answered; check the browser, sign-in session, app or secondary endpoints.',
+  }),
+  unknown: Object.freeze({
+    fa: 'شواهد کافی نیست؛ آزمایش را در زمان دیگری تکرار کنید و گزارش محلی Shroudly را بررسی کنید.',
+    en: 'Evidence is inconclusive; repeat the check later and review Shroudly’s local report.',
+  }),
+});
+
+function serviceProfileGuidance(kind) {
+  return SERVICE_PROFILE_GUIDANCE[kind] || SERVICE_PROFILE_GUIDANCE.unknown;
+}
+
+module.exports = { IRAN_SERVICE_PROFILES, summarizeServiceProfile  , serviceProfileGuidance };
