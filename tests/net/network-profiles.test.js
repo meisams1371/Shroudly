@@ -40,6 +40,13 @@ const t = H.suite('network-profiles');
   t.ok(empty.kind === 'unknown' && empty.confidence === 'low',
     'an empty result set is never reported as healthy');
 
+  const uncertain = P.summarizeServiceProfile([
+    { ok: true, kind: 'unknown', confidence: 'low' },
+    { ok: true, kind: 'unknown', confidence: 'low' },
+  ]);
+  t.ok(uncertain.kind === 'unknown' && uncertain.confidence === 'low',
+    'unanimous inconclusive checks remain low-confidence');
+
   const guidance = P.serviceProfileGuidance('national_only');
   t.ok(guidance.fa && guidance.en && P.serviceProfileGuidance('unrecognized').fa,
     'every diagnosis can present localized next-step guidance with a safe fallback');
