@@ -37,21 +37,14 @@
  * whole FWD_WAIT_MS for nothing, for as long as the block lasted: every page
  * seconds slower.
  */
-/* rand_s is only declared when _CRT_RAND_S is set before the C runtime header
-   is pulled in — but only Windows needs that. Including <stdlib.h> here on
-   glibc would fix the feature-test macros before platform.h gets to set
-   _GNU_SOURCE, and struct addrinfo would then not be declared at all. */
-#ifdef _WIN32
-#  ifndef _CRT_RAND_S
-#  define _CRT_RAND_S
-#  endif
-#  include <stdlib.h>
-#endif
 #include "doh.h"
 #include "platform.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#ifdef _WIN32
+#  include <bcrypt.h>
+#endif
 
 #define MAX_RESOLVERS 5
 
@@ -467,7 +460,9 @@ static uint16_t dns_query_id(void) {
   uint16_t v = 0;
 #ifdef _WIN32
   unsigned int r = 0;
-  if (rand_s(&r) == 0) v = (uint16_t)r;
+  if (BCryptGenRandom(NULL, (PUCHAR)&r, (ULONG)sizeof(r),
+                      BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0)
+    v = (uint16_t)r;
 #else
   FILE *f = fopen("/dev/urandom", "rb");
   if (f) { unsigned char b[2]; if (fread(b, 1, 2, f) == 2) v = (uint16_t)((b[0] << 8) | b[1]); fclose(f); }
