@@ -105,7 +105,7 @@ static void test_exceptions(void) {
   adb_free(l);
   /* The engine's state follows the list's exceptions. */
   char path[512];
-  snprintf(path, sizeof(path), "/tmp/shroudly_adblock_ex_%ld.txt", (long)getpid());
+  snprintf(path, sizeof(path), ".test-tmp/shroudly_adblock_ex_%ld.txt", (long)getpid());
   FILE *f = fopen(path, "wb");
   CHECK(f != NULL);
   fputs("doubleclick.net\n@@||allowed.doubleclick.net^\n", f);
@@ -178,7 +178,7 @@ static const char *write_tmp(const char *name, const char *text) {
   static char path[3][512];
   static int k = 0;
   char *p = path[k++ % 3];
-  snprintf(p, 512, "/tmp/shroudly_adblock_%s_%ld.txt", name, (long)getpid());
+  snprintf(p, 512, ".test-tmp/shroudly_adblock_%s_%ld.txt", name, (long)getpid());
   FILE *f = fopen(p, "wb");
   if (!f) return NULL;
   fwrite(text, 1, strlen(text), f);
@@ -258,7 +258,7 @@ static void test_check(void) {
   size_t len;
   char *t = big_list(20000, &len);
   FILE *f;
-  char path[512]; snprintf(path, sizeof path, "/tmp/shroudly_adblock_big_%ld.txt", (long)getpid());
+  char path[512]; snprintf(path, sizeof path, ".test-tmp/shroudly_adblock_big_%ld.txt", (long)getpid());
   f = fopen(path, "wb"); fwrite(t, 1, len, f); fclose(f);
   why = NULL;
   CHECK(adblock_check(path, &st, &why) == 0);
