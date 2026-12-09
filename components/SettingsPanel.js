@@ -10,6 +10,7 @@ import {
 } from './icons';
 import Select from './Select';
 import { IRAN_DNS_PRESETS } from '../electron/iran-dns-presets';
+import IranNetworkTools from './IranNetworkTools';
 import { NOT_FROM } from './helpNudge';
 import { probeView } from './probeView';
 import { OWN_SERVER_ERRORS, OWN_SERVER_WHY, OWN_SERVER_UNSUPPORTED, maskLink, serverShown, abroadHint } from './ownServerText';
@@ -1375,6 +1376,7 @@ export default function SettingsPanel({ active = false }) {
             </p>
           )}
         </Section>
+        <IranNetworkTools active={active} />
         {/* Routing: which sites go through Shroudly */}
         <Section title={t('routing')} Icon={GlobeIcon}>
           <Select
