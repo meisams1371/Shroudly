@@ -39,10 +39,14 @@ static int next_usable(int i) {
 }
 
 int main(void) {
-  plat_init();
-  mutex_init(&g_hs_mx);
-  mutex_init(&g_ok_mx);
-  mutex_init(&g_front_mx);
+  if (plat_init() != 0) {
+    fprintf(stderr, "platform initialization failed\n");
+    return 1;
+  }
+  /* Initialize the engine's complete lock set exactly once, as production does.
+   * Reinitializing a live pthread mutex or Windows critical section is undefined
+   * and can crash this white-box test. */
+  engine_init_once();
   g_cfg.auto_probe = 1;
 
   /* 1. what a site is */
@@ -344,7 +348,6 @@ int main(void) {
   /* 6. an unreachable host is told once a minute, even when another thread
    *    told it just after this one read the clock */
   {
-    mutex_init(&g_unreach_mx);
     dial_info di; memset(&di, 0, sizeof(di)); di.resolved = 1; di.tried = 1;
     snprintf(g_unreach[0].host, sizeof(g_unreach[0].host), "%s", "twice.example");
     uint64_t later = now_ms() + 5000;
@@ -357,7 +360,6 @@ int main(void) {
   /* 7. a host that came to nothing keeps fewer connections open for a while,
    *    for that name alone, until something answers for it */
   {
-    mutex_init(&g_cool_mx);
     CHECK(!cool_is("dead.cool.example"));
     cool_put("dead.cool.example");
     CHECK(cool_is("dead.cool.example") && !cool_is("www.cool.example"));
@@ -555,7 +557,6 @@ int main(void) {
     CHECK(engine_add_watch(&c, "a b.com") != 0 && engine_add_watch(&c, "") != 0 && engine_add_watch(&c, NULL) != 0);
     g_cfg = c;
     memset(g_seen, 0, sizeof(g_seen));
-    mutex_init(&g_seen_mx);
     CHECK(watched("discord.media") && watched("c-fra06-1a2b.discord.media") && watched("C-FRA06.Discord.Media"));
     CHECK(!watched("notdiscord.media") && !watched("discord.media.example") && !watched("media"));
     uint64_t t0 = 1000000;
@@ -912,6 +913,7 @@ int main(void) {
   CHECK(!cdn_domain(""));
   printf("  CDN domains by their aliases: OK\n");
 
+  plat_cleanup();
   if (fails == 0) { printf("ENGINE MEMORY TESTS PASSED\n"); return 0; }
   printf("%d FAILED\n", fails);
   return 1;
