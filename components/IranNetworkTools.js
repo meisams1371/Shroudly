@@ -235,9 +235,9 @@ export default function IranNetworkTools({ active }) {
               : `Fastest observed: ${bestDns.label} at ${bestDns.median} ms (${bestDns.scope === 'iran-network' ? 'Iranian ISP-routed networks only' : 'public endpoint'}). This is a measured suggestion only; no server is applied automatically.`}
           </p>
         )}
-        {benchmark.done && !bestDns && (
+        {benchmark.done && !bestDns && !benchmark.error && (
           <p className="mb-0 mt-3 text-[12px]" role="status" style={{ color: 'var(--warn)' }}>
-            {fa ? 'هیچ‌یک از سرورها در این نوبت پاسخ ندادند.' : 'None of the DNS servers answered in this run.'}
+            {fa ? 'هیچ اندازه‌گیری معتبر DNS در این نوبت ثبت نشد.' : 'No valid DNS measurements were recorded in this run.'}
           </p>
         )}
         {benchmark.error && (
@@ -258,6 +258,7 @@ export default function IranNetworkTools({ active }) {
         </p>
         <div className="flex flex-wrap gap-2">
           <select className="field min-w-[170px] flex-1 px-3 py-2 text-[12.5px]" value={profileId}
+                  disabled={profileRun.running}
                   onChange={(event) => { setProfileId(event.target.value); setProfileRun({ running: false, rows: [], error: null, done: false }); }}>
             {IRAN_SERVICE_PROFILES.map((item) => (
               <option key={item.id} value={item.id}>{fa ? item.label : item.labelEn}</option>
@@ -296,9 +297,12 @@ export default function IranNetworkTools({ active }) {
                   {fa ? 'اطمینان' : 'Confidence'}: {row.confidence}
                   {row.evidence.durationMs ? ` · ${Math.round(row.evidence.durationMs / 100) / 10}s` : ''}
                 </p>
-                {(row.evidence.forgedCount > 0 || row.evidence.ipReachability !== null || (row.evidence.conflicts && row.evidence.conflicts.length > 0)) && (
+                {(row.evidence.forgedCount > 0 || row.evidence.dnsAsked > 0 || row.evidence.ipReachability !== null || (row.evidence.conflicts && row.evidence.conflicts.length > 0)) && (
                   <p className="mb-0 mt-1 text-[10.5px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
                     {row.evidence.forgedCount > 0 && (fa ? `DNS دستکاری‌شده: ${row.evidence.forgedCount}` : `Forged DNS answers: ${row.evidence.forgedCount}`)}
+                    {row.evidence.dnsAsked > 0 && (fa
+                      ? ` · پاسخ DNS: ${row.evidence.dnsAnswered}/${row.evidence.dnsAsked}`
+                      : ` · DNS answers: ${row.evidence.dnsAnswered}/${row.evidence.dnsAsked}`)}
                     {row.evidence.ipReachability === true && (fa ? ' · IP مقصد در دسترس' : ' · Target IP reachable')}
                     {row.evidence.ipReachability === false && (fa ? ' · IP مقصد در دسترس نبود' : ' · Target IP unreachable')}
                     {row.evidence.conflicts && row.evidence.conflicts.length > 0 && (fa
