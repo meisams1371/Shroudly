@@ -1,0 +1,82 @@
+'use strict';
+
+/*
+ * Public DNS presets commonly used on Iranian networks.
+ *
+ * These are user-selectable starting points, not endorsements or guarantees.
+ * Endpoints can change, be rate-limited, or be unreachable outside the
+ * provider's supported networks. The UI always tests a preset before saving.
+ * Private 10.202.0.0/16 addresses are only reachable where the ISP routes them.
+ *
+ * DNS is not a VPN: it does not change the public IP address and cannot by
+ * itself defeat IP-based geo-blocking or every form of DPI/network blocking.
+ */
+
+const IRAN_DNS_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'shecan-doh',
+    provider: 'Shecan',
+    label: 'شکن (DoH)',
+    kind: 'doh',
+    server: 'https://free.shecan.ir/dns-query',
+    scope: 'public',
+  }),
+  Object.freeze({
+    id: '403-doh',
+    provider: '403.online',
+    label: '403 (DoH)',
+    kind: 'doh',
+    server: 'https://dns.403.online/dns-query',
+    scope: 'public',
+  }),
+  Object.freeze({
+    id: '403-private',
+    provider: '403.online',
+    label: '403 (شبکهٔ داخلی ایران)',
+    kind: 'udp',
+    server: '10.202.10.202',
+    scope: 'iran-network',
+  }),
+  Object.freeze({
+    id: 'radar-private',
+    provider: 'Radar',
+    label: 'رادار (شبکهٔ داخلی ایران)',
+    kind: 'udp',
+    server: '10.202.10.10',
+    scope: 'iran-network',
+  }),
+  Object.freeze({
+    id: 'electro-udp',
+    provider: 'Electro',
+    label: 'الکترو (UDP)',
+    kind: 'udp',
+    server: '78.157.42.100',
+    scope: 'public',
+  }),
+  Object.freeze({
+    id: 'begzar-doh',
+    provider: 'Begzar',
+    label: 'بگذر (DoH)',
+    kind: 'doh',
+    server: 'https://dns.begzar.ir/dns-query',
+    scope: 'public',
+  }),
+]);
+
+function getIranDnsPreset(id) {
+  return IRAN_DNS_PRESETS.find((preset) => preset.id === id) || null;
+}
+
+function settingsForIranDnsPreset(id) {
+  const preset = getIranDnsPreset(id);
+  if (!preset) return null;
+  return {
+    kind: preset.kind,
+    server: preset.server,
+    strict: false,
+    proxy: '',
+    presetId: preset.id,
+  };
+}
+
+module.exports = { IRAN_DNS_PRESETS, getIranDnsPreset, settingsForIranDnsPreset };
