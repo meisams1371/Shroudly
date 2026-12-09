@@ -19,6 +19,7 @@ const t = H.suite('dns-benchmark');
     { id: 'partial-fast', median: 10, successes: 1 },
     { id: 'fast', median: 15, successes: 2 },
     { id: 'failed', median: null, successes: 0 },
+    { id: 'null-success', median: null, successes: 2 },
     { id: 'invalid', median: -1, successes: 2 },
   ];
   const ranked = B.rankDnsResults(rows);
