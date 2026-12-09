@@ -28,6 +28,13 @@ const t = H.suite('network-profiles');
   t.ok(mixed.kind === 'tls_filter' && mixed.confidence === 'low',
     'mixed domain results retain the detected issue but lower aggregate confidence');
 
+  const conflicting = P.summarizeServiceProfile([
+    { ok: true, kind: 'dns_poison', confidence: 'high' },
+    { ok: true, kind: 'tls_filter', confidence: 'medium' },
+  ]);
+  t.ok(conflicting.kind === 'unknown' && conflicting.confidence === 'low',
+    'different network-failure categories are not collapsed into a false single root cause');
+
   const incomplete = P.summarizeServiceProfile([
     { ok: true, kind: 'dns_poison', confidence: 'high' },
     { ok: false, error: 'failed' },
