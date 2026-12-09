@@ -21,7 +21,7 @@ const outRoot = path.join(root, 'electron', 'tools', 'core');
 const TARGETS = {
   // Windows 7 and later (.win7): the same engine runs in the Windows 7 and 8
   // build too, which adds 32-bit Windows (ia32).
-  'win32-x64':  { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt', '-lbcrypt'] },
+  'win32-x64':  { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt'] },
   'win32-ia32': { zig: 'x86-windows.win7-gnu',    bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt'] },
   'win32-arm64':{ zig: 'aarch64-windows-gnu',  bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt'] },
   'linux-x64':  { zig: 'x86_64-linux-gnu.2.17',     bin: 'shroudly-core',     libs: ['-lpthread'] },
