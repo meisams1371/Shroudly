@@ -70,6 +70,10 @@ const DIAGNOSIS_COPY = {
     fa: { title: 'اتصال پایه به اینترنت برقرار نیست', body: 'اتصال مستقیم به مقصدهای کنترل پاسخ نداد. فعلاً نمی‌توان مشکل همین سایت را از قطعی اینترنت جدا کرد؛ اتصال Wi‑Fi، روتر یا شبکه را بررسی کنید.' },
     en: { title: 'Basic internet connectivity is unavailable', body: 'Direct connections to independent control addresses failed. Check Wi-Fi, your router or network before treating this as a site-specific block.' },
   },
+  national_only: {
+    fa: { title: 'فقط شبکهٔ داخلی پاسخ‌گو است', body: 'مقصدهای کنترل بین‌المللی وصل نشدند، اما یکی از سایت‌های داخلی پاسخ معتبر داد. این وضعیت با قطع دسترسی بین‌المللی سازگار است؛ DNS یا روش‌های ضد DPI نمی‌توانند آن را برطرف کنند.' },
+    en: { title: 'Only the domestic network is reachable', body: 'International control addresses failed, while a domestic site returned a valid response. This fits a national-network-only outage; DNS changes and DPI techniques cannot restore international connectivity.' },
+  },
   geo: {
     fa: { title: 'محدودیت جغرافیایی از سمت خود سرویس', body: 'پاسخ HTTPS صریحاً محدودیت کشور یا منطقه را نشان داد (HTTP 451 یا پیام شناخته‌شدهٔ عدم ارائهٔ سرویس). تغییر DNS یا روش ضد DPI این محدودیت را برطرف نمی‌کند.' },
     en: { title: 'The service itself applies a regional restriction', body: 'The HTTPS response explicitly refused service by country or region (HTTP 451 or a recognized regional refusal). DNS changes and DPI techniques cannot remove that restriction.' },
