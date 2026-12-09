@@ -23,20 +23,19 @@
  * the user).
  *
  * Windows: a process tree kill (Task Manager's "End process tree", taskkill
- * /T, which cafe reset scripts use) ends every process Shroudly started, a
- * watchdog among them, and nothing would be put back. There the watchdog
- * starts a copy of itself outside Shroudly's tree and leaves (core/src/
- * watchdog.c), and the copy talks to Shroudly over a named pipe Shroudly
- * serves: it says its process id, reads what to look after, and the pipe
- * breaking, however Shroudly ends, is the signal stdin's closing is
- * elsewhere.
+ * /T, which cafe reset scripts use) must not reach the watchdog. A detached
+ * child can still inherit Shroudly's Windows job/process ancestry. The local
+ * WMI provider starts the native watchdog independently, in the user's
+ * context, with the named pipe and copy marker set before it starts. It then
+ * talks to Shroudly over the pipe: it reports its pid, reads what to look
+ * after, and the pipe breaking is the signal that Shroudly has ended.
  */
 
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { fileState, isGone } = require('./security-block');
 
 let child = null;
@@ -94,6 +93,89 @@ function start(opts) {
  * name; lines written before the copy connects wait for it. Gone (the pipe
  * broke, or no copy connected): started again as one that ended. */
 const CONNECT_MS = 15000;
+
+/* Quote one argument for the Windows C runtime's command-line parser. */
+function quoteWindowsArg(value) {
+  const s = String(value);
+  if (s && !/[\s"]/u.test(s)) return s;
+  let out = '"';
+  let slashes = 0;
+  for (const ch of s) {
+    if (ch === '\\') { slashes++; continue; }
+    if (ch === '"') {
+      out += '\\'.repeat(slashes * 2 + 1) + '"';
+      slashes = 0;
+      continue;
+    }
+    out += '\\'.repeat(slashes) + ch;
+    slashes = 0;
+  }
+  return out + '\\'.repeat(slashes * 2) + '"';
+}
+
+function psLiteral(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function encodePowerShell(script) {
+  return Buffer.from(script, 'utf16le').toString('base64');
+}
+
+/*
+ * Win32_Process.Create is local (not remote), so it can start a process in
+ * the logged-on user's context. The WMI provider, not Shroudly, becomes the
+ * watchdog's parent. This matters when the app is assigned to a Windows job
+ * that kills every descendant (including detached ones).
+ *
+ * A short-lived PowerShell helper asks WMI to start another hidden
+ * PowerShell process. That process sets the pipe/copy environment and starts
+ * the native engine, then exits immediately; the engine's recorded parent is
+ * therefore outside Shroudly's process tree. Marking it as the copy prevents
+ * the C watchdog from creating a second copy of itself.
+ */
+function launchWindowsWatchdog(cmd, args, pipeName, env) {
+  const root = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+  const powershell = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const childScript = [
+    "$ErrorActionPreference = 'Stop'",
+    "$env:SHROUDLY_WD_PIPE = " + psLiteral(pipeName),
+    "$env:SHROUDLY_WD_COPY = '1'",
+    '$psi = New-Object System.Diagnostics.ProcessStartInfo',
+    '$psi.FileName = ' + psLiteral(cmd),
+    '$psi.Arguments = ' + psLiteral(args.map(quoteWindowsArg).join(' ')),
+    '$psi.UseShellExecute = $false',
+    '$psi.CreateNoWindow = $true',
+    '$psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden',
+    '$process = [System.Diagnostics.Process]::Start($psi)',
+    'if ($null -eq $process) { exit 1 }',
+    'exit 0',
+  ].join('; ');
+  const childEncoded = encodePowerShell(childScript);
+  const wmiCommand = [
+    powershell, '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden',
+    '-EncodedCommand', childEncoded,
+  ].map(quoteWindowsArg).join(' ');
+  const launchScript = [
+    "$ErrorActionPreference = 'Stop'",
+    "$result = ([wmiclass]'Win32_Process').Create(" + psLiteral(wmiCommand) + ")",
+    'if ($result.ReturnValue -ne 0) { exit [int]$result.ReturnValue }',
+    'exit 0',
+  ].join('; ');
+  const launched = spawnSync(
+    powershell,
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encodePowerShell(launchScript)],
+    {
+      encoding: 'utf8',
+      env: require('./win-powershell').powershellEnv(env),
+      stdio: 'ignore',
+      timeout: CONNECT_MS,
+      windowsHide: true,
+    },
+  );
+  return !launched.error && launched.status === 0;
+}
+
+/* Windows: the WMI provider launches the watchdog outside Shroudly's job. */
 function startPiped(cmd, args, env) {
   const name = `\\\\.\\pipe\\shroudly-watchdog-${process.pid}-${crypto.randomBytes(8).toString('hex')}`;
   const pending = [];
@@ -127,13 +209,14 @@ function startPiped(cmd, args, env) {
     for (const line of pending.splice(0)) s.write(line);
   });
   server.on('error', gone);
-  server.listen(name);
-  server.unref();
-  const c = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true, env: { ...env, SHROUDLY_WD_PIPE: name } });
-  c.on('error', gone);
-  c.unref();
   const wait = setTimeout(() => { if (!sock) gone(); }, CONNECT_MS);
   if (wait.unref) wait.unref();
+  server.listen(name, () => {
+    if (ended) return;
+    try { if (!launchWindowsWatchdog(cmd, args, name, env)) gone(); }
+    catch { gone(); }
+  });
+  server.unref();
   return w;
 }
 
