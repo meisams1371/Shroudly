@@ -3551,9 +3551,13 @@ async function diagnoseNetworkHost(rawHost) {
     const internet = await BlockCheck.internetAnswers({ ms: 3500 }).catch(() => null);
     const toolsPromise = Diagnostics.runningTools({ details: true }).catch(() => ({ active: [], idle: [] }));
     if (internet === false) {
-      const tools = await toolsPromise;
+      const [tools, national] = await Promise.all([
+        toolsPromise,
+        NationalNet.domesticAnswers().catch(() => null),
+      ]);
       const report = NetworkDiagnosis.classify({
         internet: false,
+        nationalOnly: national && national.country,
         dnsProbe: { hits: [], answered: 0, asked: 0 },
         hostCheck: { blocked: false, unknown: true },
         conflicts: tools.active,
