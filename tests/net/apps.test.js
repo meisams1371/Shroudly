@@ -707,14 +707,26 @@ async function robloxInstaller(proxy, socksPort) {
     const wd2 = { core: enginePath(), restore: { exe: process.execPath, args: ['-e', restore2] } };
     const code2 = `const W=require(${JSON.stringify(path.join(ROOT, 'electron', 'watchdog.js'))});
       W.watch(${JSON.stringify(wd2)},'proxy',${JSON.stringify(pf)});
-      console.log('READY'); setInterval(()=>{},1000);`;
+      const until=Date.now()+10000;
+      const ready=setInterval(()=>{if(W.pid()>0){clearInterval(ready);console.log('READY');}
+        else if(Date.now()>until){clearInterval(ready);console.log('WATCHDOG_TIMEOUT');process.exitCode=2;}},50);
+      setInterval(()=>{},1000);`;
     const app2 = require('child_process').spawn(process.execPath, ['-e', code2], { stdio: ['ignore', 'pipe', 'inherit'] });
-    await new Promise((r) => app2.stdout.on('data', (d) => { if (String(d).includes('READY')) r(); }));
-    await sleep(300);
-    app2.kill('SIGKILL');
+    let readyOutput2 = '';
+    let readyTimer2;
+    const watchdogReady2 = await new Promise((resolve) => {
+      readyTimer2 = setTimeout(() => resolve(false), 12000);
+      app2.stdout.on('data', (d) => {
+        readyOutput2 += String(d);
+        if (readyOutput2.includes('READY')) { clearTimeout(readyTimer2); resolve(true); }
+        else if (readyOutput2.includes('WATCHDOG_TIMEOUT')) { clearTimeout(readyTimer2); resolve(false); }
+      });
+    });
+    t.ok(watchdogReady2, `crash test: system-proxy watchdog connected before termination (${readyOutput2.trim() || 'no readiness signal'})`);
+    if (watchdogReady2) app2.kill('SIGKILL');
     const t1 = Date.now();
-    while (Date.now() - t1 < 15000 && fs.existsSync(pf)) await sleep(100);
-    t.ok(!fs.existsSync(pf), `crash test: the system proxy's state is handled by the same engine watchdog (${Date.now() - t1} ms)`);
+    while (watchdogReady2 && Date.now() - t1 < 15000 && fs.existsSync(pf)) await sleep(100);
+    t.ok(watchdogReady2 && !fs.existsSync(pf), `crash test: the system proxy's state is handled by the same engine watchdog (${Date.now() - t1} ms)`);
     }
     fs.rmSync(dir2, { recursive: true, force: true });
   }
