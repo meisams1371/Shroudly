@@ -43,8 +43,7 @@ export default function IranNetworkTools({ active }) {
   const { language } = useLanguage();
   const fa = language === 'fa';
   const [benchmark, setBenchmark] = useState({ running: false, done: false, current: 0, rows: [] });
-  const dnsBusyRef = useRef(false);
-  const profileBusyRef = useRef(false);
+  const networkBusyRef = useRef(false);
   const [profileId, setProfileId] = useState('ai');
   const [profileRun, setProfileRun] = useState({ running: false, rows: [], error: null, done: false });
 
@@ -57,12 +56,12 @@ export default function IranNetworkTools({ active }) {
   const aggregate = useMemo(() => summarizeServiceProfile(profileRun.rows), [profileRun.rows]);
 
   async function runDnsBenchmark() {
-    if (dnsBusyRef.current) return;
+    if (networkBusyRef.current) return;
     if (typeof window === 'undefined' || !window.electron?.testDns) {
       setBenchmark({ running: false, done: true, current: 0, rows: [], error: 'unavailable' });
       return;
     }
-    dnsBusyRef.current = true;
+    networkBusyRef.current = true;
     setBenchmark({ running: true, done: false, current: 0, rows: [], error: null });
     const rows = [];
     try {
@@ -106,12 +105,12 @@ export default function IranNetworkTools({ active }) {
     } catch {
       setBenchmark({ running: false, done: true, current: rows.length, rows: rows.slice(), error: 'failed' });
     } finally {
-      dnsBusyRef.current = false;
+      networkBusyRef.current = false;
     }
   }
 
   async function runServiceProfile() {
-    if (profileBusyRef.current) return;
+    if (networkBusyRef.current) return;
     if (!active) {
       setProfileRun({ running: false, rows: [], error: 'not_active', done: false });
       return;
@@ -120,7 +119,7 @@ export default function IranNetworkTools({ active }) {
       setProfileRun({ running: false, rows: [], error: 'unavailable', done: false });
       return;
     }
-    profileBusyRef.current = true;
+    networkBusyRef.current = true;
     setProfileRun({ running: true, rows: [], error: null, done: false });
     const rows = [];
     try {
@@ -147,7 +146,7 @@ export default function IranNetworkTools({ active }) {
       }
       setProfileRun({ running: false, rows: rows.slice(), error: null, done: true });
     } finally {
-      profileBusyRef.current = false;
+      networkBusyRef.current = false;
     }
   }
 
@@ -165,6 +164,11 @@ export default function IranNetworkTools({ active }) {
           ? 'آزمایش‌ها فقط اتصال را بررسی می‌کنند؛ هیچ DNS یا تنظیم سیستمی را تغییر نمی‌دهند.'
           : 'These checks only measure connectivity; they do not change DNS or system settings.'}
       </p>
+      <p className="mb-3 -mt-2 text-[10.5px] leading-relaxed" style={{ color: 'var(--text-faint)' }}>
+        {fa
+          ? 'تشخیص و جمع‌بندی روی دستگاه انجام می‌شود و گزارش جداگانه‌ای به سرور ارسال نمی‌شود؛ اما درخواست DNS و اتصال عادی به دامنه‌های آزمایشی، طبق ماهیت آزمایش، از شبکه عبور می‌کند.'
+          : 'Diagnosis and summaries run on-device; no separate diagnostic report is uploaded. Normal DNS and connection requests to the tested hosts still travel over the network.'}
+      </p>
 
       <details className={panelClass} style={panelStyle}>
         <summary className="cursor-pointer text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
@@ -176,7 +180,7 @@ export default function IranNetworkTools({ active }) {
             : 'Each server is tested twice, serially. Median response time is shown; results describe this network at this moment only.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={buttonClass} onClick={runDnsBenchmark} disabled={benchmark.running}>
+          <button type="button" className={buttonClass} onClick={runDnsBenchmark} disabled={benchmark.running || profileRun.running}>
             {benchmark.running
               ? (fa ? 'در حال آزمایش…' : 'Testing…')
               : (fa ? 'شروع مقایسه' : 'Run benchmark')}
@@ -264,7 +268,7 @@ export default function IranNetworkTools({ active }) {
               <option key={item.id} value={item.id}>{fa ? item.label : item.labelEn}</option>
             ))}
           </select>
-          <button type="button" className={buttonClass} onClick={runServiceProfile} disabled={profileRun.running || !active}>
+          <button type="button" className={buttonClass} onClick={runServiceProfile} disabled={profileRun.running || benchmark.running || !active}>
             {profileRun.running
               ? (fa ? 'در حال بررسی…' : 'Checking…')
               : (fa ? 'آزمایش پروفایل' : 'Test profile')}
