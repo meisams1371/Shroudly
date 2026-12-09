@@ -52,6 +52,9 @@ const Repair = require('./repair');
 const StoreApps = require('./store-apps');
 const BlockCheck = require('./blockcheck');
 const Diagnostics = require('./diagnostics');
+const NetworkDiagnosis = require('./network-diagnosis');
+const { createDiagnosisQueue } = require('./network-diagnosis-queue');
+const networkDiagnosisQueue = createDiagnosisQueue({ maxConcurrent: 1 });
 const ProcNet = require('./procnet');
 const { RawWatch, programName, serviceOf, askLabel } = require('./raw-apps');
 const TorApps = require('./tor-apps');
@@ -2321,6 +2324,7 @@ ipcMain.handle('dpi:probe', (e, host) => {
   if (engine && typeof host === 'string' && host) { userTests.set(host.toLowerCase(), Date.now()); engine.probe(host); }
   return { success: true };
 });
+ipcMain.handle('network:diagnose', (_e, host) => diagnoseNetworkHost(host));
 
 /* A site test the user asked for: once the network is no longer in the way,
  * also ask whether the site itself turns this user away (service-check.js).
@@ -3538,6 +3542,81 @@ function checkBlocked(host) {
   return BlockCheck.check(host, { socksPort: engine && engine.isActive() ? engine.port : null, connect: DiscordRelay.socksConnect });
 }
 
+/* A user-requested, one-shot diagnosis. It reuses the same DNS, TCP/TLS and
+ * service checks as Shroudly's autopilot; nothing is sent to a remote service. */
+async function diagnoseNetworkHost(rawHost) {
+  const host = NetworkDiagnosis.normalizeHost(rawHost);
+  if (!host) return { ok: false, error: 'invalid_host' };
+  if (!engine || !engine.isActive()) return { ok: false, error: 'not_active' };
+
+  // IPC may be called outside the visible Settings buttons. Coalesce repeated
+  // requests for this host and refuse a different host while probes are active.
+  return networkDiagnosisQueue.run(host, () => diagnoseNetworkHostOnce(host));
+}
+
+async function diagnoseNetworkHostOnce(host) {
+  const started = Date.now();
+  try {
+    const internet = await BlockCheck.internetAnswers({ ms: 3500 }).catch(() => null);
+    const toolsPromise = Diagnostics.runningTools({ details: true }).catch(() => ({ active: [], idle: [] }));
+    if (internet === false) {
+      const [tools, national] = await Promise.all([
+        toolsPromise,
+        NationalNet.domesticAnswers().catch(() => null),
+      ]);
+      const report = NetworkDiagnosis.classify({
+        internet: false,
+        nationalOnly: national && national.country,
+        dnsProbe: { hits: [], answered: 0, asked: 0 },
+        hostCheck: { blocked: false, unknown: true },
+        conflicts: tools.active,
+        durationMs: Date.now() - started,
+      });
+      addLog('info', 'Network diagnosis for ' + host + ': ' + report.kind);
+      return { ok: true, host, ...report };
+    }
+
+    const [dnsProbe, hostCheck, tools] = await Promise.all([
+      Diagnostics.dnsProbe().catch(() => ({ hits: [], answered: 0, asked: 0 })),
+      BlockCheck.check(host, { socksPort: engine.port, connect: DiscordRelay.socksConnect })
+        .catch(() => ({ blocked: false, unknown: true, how: null })),
+      toolsPromise,
+    ]);
+
+    const systemAddrs = await Diagnostics.systemResolve(host).catch(() => null) || [];
+    let encryptedAddrs = [];
+    if (engine && engine.dohPort) {
+      encryptedAddrs = await AroundWatch.addrsVia(engine.dohPort)(host).catch(() => []);
+    }
+    const candidates = [...new Set([...systemAddrs, ...encryptedAddrs].filter(AroundWatch.isPublic))].slice(0, 8);
+    const ipReachability = candidates.length
+      ? await BlockCheck.addressesAnswer(candidates, { ms: 3500 }).catch(() => null)
+      : null;
+
+    // A region verdict requires a real HTTP refusal (451 or an explicit
+    // country/region message), not a generic 403 or an unanswered page.
+    const service = ServiceCheck.isMainName(host)
+      ? await ServiceCheck.serviceCheck(host, engine.port, DiscordRelay.socksConnect,
+          { timeoutMs: 7000, connectMs: 18000 }).catch(() => null)
+      : null;
+
+    const report = NetworkDiagnosis.classify({
+      internet,
+      dnsProbe,
+      hostCheck,
+      ipReachability,
+      service,
+      conflicts: tools.active,
+      durationMs: Date.now() - started,
+    });
+    addLog('info', 'Network diagnosis for ' + host + ': ' + report.kind + ' (' + report.confidence + ' confidence)');
+    return { ok: true, host, ...report };
+  } catch (error) {
+    addLog('warning', 'Network diagnosis for ' + host + ' could not be completed: '
+      + String(error && (error.message || error) || 'unknown').slice(0, 160));
+    return { ok: false, error: 'failed' };
+  }
+}
 function createAutopilot() {
   autopilot = new Autopilot({
     store,

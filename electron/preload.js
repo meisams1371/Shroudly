@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('electron', {
   stopDPI: () => ipcRenderer.invoke('dpi:stop'),
   getDPIStatus: () => ipcRenderer.invoke('dpi:status'),
   probeHost: (host) => ipcRenderer.invoke('dpi:probe', host),
+  diagnoseNetwork: (host) => ipcRenderer.invoke('network:diagnose', host),
   onDPIStatusChanged: (cb) => ipcRenderer.on('dpi:status-changed', (e, active) => cb(active)),
   removeDPIStatusListener: () => ipcRenderer.removeAllListeners('dpi:status-changed'),
 
