@@ -18,8 +18,8 @@ function medianLatency(values) {
 
 function rankDnsResults(rows) {
   return (Array.isArray(rows) ? rows : [])
-    .filter((row) => row && row.median !== null && row.median !== undefined && row.median !== ''
-      && Number.isFinite(Number(row.median)) && Number(row.median) >= 0 && Number(row.successes) > 0)
+    .filter((row) => row && typeof row.median === 'number' && Number.isFinite(row.median)
+      && row.median >= 0 && Number.isInteger(row.successes) && row.successes > 0)
     .slice()
     .sort((a, b) => Number(a.median) - Number(b.median)
       || Number(b.successes) - Number(a.successes)
