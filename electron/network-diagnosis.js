@@ -22,6 +22,7 @@ function normalizeHost(input) {
  * compared with independent public control addresses by blockcheck.js. */
 function classify({
   internet = null,
+  nationalOnly = null,
   dnsProbe = null,
   hostCheck = null,
   ipReachability = null,
@@ -36,7 +37,10 @@ function classify({
   let kind = 'unknown';
   let confidence = 'low';
 
-  if (internet === false) {
+  if (internet === false && nationalOnly) {
+    kind = 'national_only';
+    confidence = 'high';
+  } else if (internet === false) {
     kind = 'offline';
     confidence = 'high';
   } else if (service === 'region') {
@@ -70,6 +74,7 @@ function classify({
     confidence,
     evidence: {
       internet: internet === true ? true : internet === false ? false : null,
+      nationalOnly: typeof nationalOnly === 'string' ? nationalOnly : nationalOnly ? 'detected' : null,
       dnsAnswered,
       dnsAsked,
       forgedCount: hits.length,
