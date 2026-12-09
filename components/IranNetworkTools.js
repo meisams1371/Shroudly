@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { IRAN_DNS_PRESETS } from '../electron/iran-dns-presets';
 import { IRAN_SERVICE_PROFILES, serviceProfileGuidance, summarizeServiceProfile } from '../electron/network-profiles';
+import { bestDnsResult, medianLatency, rankDnsResults } from '../electron/dns-benchmark';
 
 const DIAG_COPY = {
   offline: ['اینترنت پایه در دسترس نیست', 'Basic internet connectivity unavailable'],
@@ -33,13 +34,6 @@ const KIND_TONE = {
   unknown: 'var(--text-dim)',
 };
 
-function median(values) {
-  const sorted = values.slice().sort((a, b) => a - b);
-  if (!sorted.length) return null;
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);
-}
-
 function diagnosticLabel(kind, fa) {
   const pair = DIAG_COPY[kind] || DIAG_COPY.unknown;
   return fa ? pair[0] : pair[1];
@@ -58,11 +52,8 @@ export default function IranNetworkTools({ active }) {
     () => IRAN_SERVICE_PROFILES.find((item) => item.id === profileId) || IRAN_SERVICE_PROFILES[0],
     [profileId],
   );
-  const rankedDns = useMemo(() => benchmark.rows
-    .filter((row) => row.median != null)
-    .slice()
-    .sort((a, b) => a.median - b.median), [benchmark.rows]);
-  const bestDns = rankedDns.find((row) => row.successes === 2) || rankedDns[0] || null;
+  const rankedDns = useMemo(() => rankDnsResults(benchmark.rows), [benchmark.rows]);
+  const bestDns = useMemo(() => bestDnsResult(benchmark.rows), [benchmark.rows]);
   const aggregate = useMemo(() => summarizeServiceProfile(profileRun.rows), [profileRun.rows]);
 
   async function runDnsBenchmark() {
@@ -105,7 +96,7 @@ export default function IranNetworkTools({ active }) {
           scope: preset.scope,
           samples,
           successes: samples.length,
-          median: median(samples),
+          median: medianLatency(samples),
           address,
           error: errors[0] || null,
         });
