@@ -21,9 +21,9 @@ const outRoot = path.join(root, 'electron', 'tools', 'core');
 const TARGETS = {
   // Windows 7 and later (.win7): the same engine runs in the Windows 7 and 8
   // build too, which adds 32-bit Windows (ia32).
-  'win32-x64':  { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi'] },
-  'win32-ia32': { zig: 'x86-windows.win7-gnu',    bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi'] },
-  'win32-arm64':{ zig: 'aarch64-windows-gnu',  bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi'] },
+  'win32-x64':  { zig: 'x86_64-windows.win7-gnu', bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt', '-lbcrypt'] },
+  'win32-ia32': { zig: 'x86-windows.win7-gnu',    bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt'] },
+  'win32-arm64':{ zig: 'aarch64-windows-gnu',  bin: 'shroudly-core.exe', libs: ['-lws2_32', '-liphlpapi', '-lbcrypt'] },
   'linux-x64':  { zig: 'x86_64-linux-gnu.2.17',     bin: 'shroudly-core',     libs: ['-lpthread'] },
   'linux-arm64':{ zig: 'aarch64-linux-gnu.2.17',    bin: 'shroudly-core',     libs: ['-lpthread'] },
   // 32-bit ARM (Raspberry Pi OS 32-bit and other armhf systems).
@@ -84,7 +84,7 @@ function buildNative() {
 
   if (process.platform === 'win32') {
     // Try MSVC cl, then clang
-    const libs = ['ws2_32.lib', 'iphlpapi.lib'];
+    const libs = ['ws2_32.lib', 'iphlpapi.lib', 'bcrypt.lib'];
     try {
       execFileSync('cl', ['/nologo', '/O2', '/std:c11', ...sources, `/Fe:${out}`, '/link', ...libs], { stdio: 'inherit' });
       return out;
