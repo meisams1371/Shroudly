@@ -8,7 +8,21 @@ function normalizeHost(input) {
   let value = String(input || '').trim();
   if (!value || value.length > 2048) return null;
   value = value.replace(/^https?:\/\//i, '').split(/[/?#]/, 1)[0];
-  value = value.replace(/:\d{1,5}$/, '').replace(/\.$/, '').toLowerCase();
+  if (!value || value.includes('@')) return null;
+
+  // Diagnostics always use HTTPS, so a valid optional port is discarded;
+  // malformed or out-of-range ports must not be silently accepted.
+  const colon = value.lastIndexOf(':');
+  if (colon !== -1) {
+    if (value.indexOf(':') !== colon) return null; // IPv6 literals are not hostnames here.
+    const portText = value.slice(colon + 1);
+    if (!/^\d{1,5}$/.test(portText)) return null;
+    const port = Number(portText);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    value = value.slice(0, colon);
+  }
+
+  value = value.replace(/\.$/, '').toLowerCase();
   if (!value || value.length > 253 || net.isIP(value)) return null;
   const labels = value.split('.');
   if (labels.length < 2) return null;
