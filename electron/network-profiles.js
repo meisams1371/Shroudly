@@ -51,28 +51,16 @@ const IRAN_SERVICE_PROFILES = Object.freeze([
   }),
 ]);
 
-const DIAGNOSIS_PRIORITY = Object.freeze([
-  'offline',
-  'national_only',
-  'dns_poison',
-  'dns_unavailable',
-  'geo',
-  'ip_block',
-  'tls_filter',
-  'dns_target',
-  'connection_cut',
-  'unknown',
-]);
-
 /* A conservative summary: a category is high-confidence only when every
  * sampled hostname agrees and each underlying result says high. */
 function summarizeServiceProfile(rows) {
   const valid = Array.isArray(rows) ? rows.filter((row) => row && row.ok && row.kind) : [];
   if (!valid.length) return { kind: 'unknown', confidence: 'low', checked: 0, total: Array.isArray(rows) ? rows.length : 0 };
   const kinds = valid.map((row) => row.kind);
+  const actionableKinds = [...new Set(kinds.filter((item) => item !== 'clear' && item !== 'unknown'))];
   const kind = kinds.every((item) => item === 'clear')
     ? 'clear'
-    : DIAGNOSIS_PRIORITY.find((candidate) => kinds.includes(candidate)) || 'unknown';
+    : actionableKinds.length === 1 ? actionableKinds[0] : 'unknown';
   const unanimous = valid.length === (Array.isArray(rows) ? rows.length : 0)
     && kinds.every((item) => item === kind);
   const confidence = !unanimous || kind === 'unknown' || valid.some((row) => row.confidence === 'low')
