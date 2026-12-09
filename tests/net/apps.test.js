@@ -723,8 +723,10 @@ async function robloxInstaller(proxy, socksPort) {
       });
     });
     t.ok(watchdogReady2, `crash test: system-proxy watchdog connected before termination (${readyOutput2.trim() || 'no readiness signal'})`);
-    if (watchdogReady2) app2.kill('SIGKILL');
+    // Always end the stand-in, including a timeout: a failed connection must
+    // fail this test, not keep its interval alive until the test-runner limit.
     const t1 = Date.now();
+    app2.kill('SIGKILL');
     while (watchdogReady2 && Date.now() - t1 < 15000 && fs.existsSync(pf)) await sleep(100);
     t.ok(watchdogReady2 && !fs.existsSync(pf), `crash test: the system proxy's state is handled by the same engine watchdog (${Date.now() - t1} ms)`);
     }
