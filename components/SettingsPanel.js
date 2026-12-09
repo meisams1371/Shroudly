@@ -196,6 +196,7 @@ const proxyFor = (kind) => kind !== 'auto' && kind !== 'udp';
 function DnsServer({ value, onSave }) {
   const { t, language } = useLanguage();
   const labelId = useId();
+  const presetLabelId = useId();
   const saved = value && typeof value === 'object' ? value : null;
   const [presetId, setPresetId] = useState('');
   const [kind, setKind] = useState(saved ? saved.kind : 'auto');
@@ -237,8 +238,9 @@ function DnsServer({ value, onSave }) {
   return (
     <div className="py-2.5">
       <p id={labelId} className="mb-1.5 text-[14px] font-medium leading-snug" style={{ color: 'var(--text)' }}>{t('dnsServer')}</p>
-      <p className="mb-1 mt-2 text-[12.5px] font-medium" style={{ color: 'var(--text-dim)' }}>{language === 'fa' ? 'سرورهای آمادهٔ DNS ایران' : 'Iranian DNS presets'}</p>
+      <p id={presetLabelId} className="mb-1 mt-2 text-[12.5px] font-medium" style={{ color: 'var(--text-dim)' }}>{language === 'fa' ? 'سرورهای آمادهٔ DNS ایران' : 'Iranian DNS presets'}</p>
       <Select
+        ariaLabelledBy={presetLabelId}
         value={presetId}
         options={[{ value: '', label: language === 'fa' ? 'انتخاب سرور آماده…' : 'Choose a preset…' }, ...IRAN_DNS_PRESETS.map((p) => ({ value: p.id, label: p.label }))]}
         onChange={(id) => {
