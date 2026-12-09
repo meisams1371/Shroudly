@@ -79,7 +79,7 @@ export default function IranNetworkTools({ active }) {
               server: preset.server,
               proxy: '',
             });
-            if (result && result.ok && Number.isFinite(Number(result.ms))) {
+            if (result && result.ok && typeof result.ms === 'number' && Number.isFinite(result.ms) && result.ms >= 0) {
               samples.push(Number(result.ms));
               address = result.address || address;
             } else {
