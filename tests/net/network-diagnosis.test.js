@@ -7,8 +7,14 @@ const t = H.suite('network-diagnosis');
 (() => {
   t.ok(D.normalizeHost('https://www.example.com/path?q=1') === 'www.example.com',
     'a URL is reduced to its hostname');
-  t.ok(D.normalizeHost('Example.COM:443') === 'example.com',
-    'hostnames are normalized and an optional port is removed');
+  t.ok(D.normalizeHost('Example.COM:443') === 'example.com'
+    && D.normalizeHost('https://example.com:65535/path') === 'example.com',
+    'hostnames are normalized and a valid optional port is removed');
+  t.ok(D.normalizeHost('example.com:0') === null
+    && D.normalizeHost('example.com:65536') === null
+    && D.normalizeHost('example.com:99999') === null
+    && D.normalizeHost('example.com:abc') === null,
+    'invalid and out-of-range ports are rejected instead of silently stripped');
   t.ok(D.normalizeHost('not a host') === null && D.normalizeHost('127.0.0.1') === null
     && D.normalizeHost('https://user:pass@example.com') === null,
     'invalid hosts, IP literals and credential-bearing URLs are rejected');
