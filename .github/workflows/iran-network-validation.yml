@@ -1,0 +1,49 @@
+name: Iran network feature validation
+
+# A focused, manual validation path for the Iran DNS and network-diagnosis
+# changes. It deliberately avoids the repository's full multi-OS test matrix.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iran-network-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build and test Iran network features
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out the selected ref
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build the native network engine
+        run: npm run build:core
+
+      - name: Run focused network regression tests
+        run: >-
+          node tests/net/run.js
+          dns-benchmark
+          iran-dns-presets
+          network-diagnosis
+          network-diagnosis-queue
+          network-profiles
+
+      - name: Check translations and generated policy
+        run: npm run check:translations
+
+      - name: Build the desktop UI
+        run: npm run build
