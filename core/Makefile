@@ -25,7 +25,7 @@ ENGINE_DEPS = src/platform.c src/proto.c src/strategy.c src/desync.c src/fake.c 
 
 # The engine run inside another program's process (the Android app): main.c
 # without its main(), and what it needs.
-EMBED_SRC = $(ENGINE_DEPS) src/engine.c src/probe.c src/main.c src/watchdog.c
+EMBED_SRC = $(ENGINE_DEPS) src/engine.c src/probe.c src/main.c src/watchdog.c src/winprocs.c
 
 test: test/test_proto.c test/test_udpdpi.c test/test_desync.c test/test_bogon.c test/test_engine.c test/test_tcpdpi.c test/test_rawscope.c test/test_socksudp.c test/test_embedded.c test/test_adblock.c test/test_dnsgate.c test/test_udpgate.c test/test_nfq.c test/test_advtask.c $(SRC)
 	@mkdir -p $(TEST_TMP)
