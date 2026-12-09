@@ -4,6 +4,8 @@
  * engine testDns() call and are never persisted as application settings. */
 function medianLatency(values) {
   const sorted = (Array.isArray(values) ? values : [])
+    .filter((value) => typeof value === 'number'
+      || (typeof value === 'string' && value.trim() !== ''))
     .map(Number)
     .filter((value) => Number.isFinite(value) && value >= 0)
     .sort((a, b) => a - b);
@@ -16,8 +18,8 @@ function medianLatency(values) {
 
 function rankDnsResults(rows) {
   return (Array.isArray(rows) ? rows : [])
-    .filter((row) => row && Number.isFinite(Number(row.median)) && Number(row.median) >= 0
-      && Number(row.successes) > 0)
+    .filter((row) => row && row.median !== null && row.median !== undefined && row.median !== ''
+      && Number.isFinite(Number(row.median)) && Number(row.median) >= 0 && Number(row.successes) > 0)
     .slice()
     .sort((a, b) => Number(a.median) - Number(b.median)
       || Number(b.successes) - Number(a.successes)
