@@ -207,6 +207,11 @@ export default function IranNetworkTools({ active }) {
                     {' · '}
                     {row.successes}/2 {fa ? 'موفق' : 'successful'}
                   </p>
+                  {row.error && (
+                    <p className="m-0 mt-0.5 text-[10px]" style={{ color: 'var(--warn)' }}>
+                      {fa ? 'خطای یکی از تلاش‌ها: ' : 'One probe failed: '}{row.error}
+                    </p>
+                  )}
                 </div>
                 <span className="shrink-0 text-[12px] font-semibold tabular-nums" style={{ color: 'var(--ok)' }}>
                   {row.median} ms
@@ -235,8 +240,8 @@ export default function IranNetworkTools({ active }) {
         {benchmark.done && bestDns && (
           <p className="mb-0 mt-3 text-[12px] leading-relaxed" role="status" style={{ color: 'var(--ok)' }}>
             {fa
-              ? `کمترین زمان مشاهده‌شده: ${bestDns.label} با ${bestDns.median} میلی‌ثانیه (${bestDns.scope === 'iran-network' ? 'مخصوص شبکه‌های دارای مسیر‌دهی اپراتور ایران' : 'سرور عمومی'}). این فقط پیشنهاد آزمایشی است؛ هیچ سروری خودکار فعال نمی‌شود.`
-              : `Fastest observed: ${bestDns.label} at ${bestDns.median} ms (${bestDns.scope === 'iran-network' ? 'Iranian ISP-routed networks only' : 'public endpoint'}). This is a measured suggestion only; no server is applied automatically.`}
+              ? `کمترین زمان معتبر: ${bestDns.label} با ${bestDns.median} میلی‌ثانیه (${bestDns.successes}/2 پاسخ موفق؛ ${bestDns.scope === 'iran-network' ? 'مخصوص شبکه‌های دارای مسیر‌دهی اپراتور ایران' : 'سرور عمومی'}). ${bestDns.successes < 2 ? 'این نتیجه ناقص و موقت است؛ هر دو تلاش پاسخ نداده‌اند.' : 'هر دو تلاش پاسخ داده‌اند.'} انتخاب نهایی را دستی انجام دهید؛ هیچ سروری خودکار فعال نمی‌شود.`
+              : `Best measured result: ${bestDns.label} at ${bestDns.median} ms (${bestDns.successes}/2 successful probes; ${bestDns.scope === 'iran-network' ? 'Iranian ISP-routed networks only' : 'public endpoint'}). ${bestDns.successes < 2 ? 'This is provisional because not both probes answered.' : 'Both probes answered.'} Choose manually; no server is applied automatically.`}
           </p>
         )}
         {benchmark.done && !bestDns && !benchmark.error && (
