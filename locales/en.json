@@ -952,7 +952,7 @@
   "helpNudgeThanks": "Thank you: you are helping now. To turn it off: {path}.",
   "whatsNewTitle": "What's new in {version}",
   "whatsNewOk": "Got it",
-  "whatsNewDesktop": "Windows: the cleanup watchdog now starts outside Shroudly's process tree, so ending Shroudly's process tree cannot end the watchdog with it.",
+  "whatsNewDesktop": "Windows: the cleanup watchdog now starts outside Shroudly's process tree.\nIt can restore network settings if Shroudly is ended unexpectedly.",
   "whatsNewTauri": "Shroudly is now about half the download and needs about a third less memory in the background.\nIt uses the system's own web view instead of carrying a browser of its own. Your settings stay as they were.",
   "whatsNewAndroid": "YouTube's pictures and Google's pages now load on networks that block some of Google's addresses: Shroudly tries another of Google's servers that answers there.",
   "whatsNewApple": "YouTube's pictures and Google's pages now load on networks that block some of Google's addresses: Shroudly tries another of Google's servers that answers there.",
