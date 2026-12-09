@@ -1,9 +1,13 @@
 name: Windows x64 installer
 
 # Build an unsigned Windows x64 installer from the selected ref.
-# Manual only; this workflow never publishes a GitHub Release.
+# Manual dispatch plus temporary builds on the working feature branch only.
+# This workflow never publishes a GitHub Release.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/iran-dns-presets
 
 permissions:
   contents: read
@@ -43,9 +47,6 @@ jobs:
 
       - name: Download and verify official WinDivert driver
         run: npm run fetch:windivert
-
-      - name: Prepare temporary directory for Windows core tests
-        run: New-Item -ItemType Directory -Force -Path C:\\tmp | Out-Null
 
       - name: Run core engine tests
         run: npm run test:core
