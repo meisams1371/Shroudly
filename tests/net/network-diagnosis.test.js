@@ -16,6 +16,8 @@ const t = H.suite('network-diagnosis');
   const result = (e) => D.classify(e).kind;
   t.ok(result({ internet: false }) === 'offline',
     'no direct IP connectivity is classified as an offline network');
+  t.ok(result({ internet: false, nationalOnly: 'IR' }) === 'national_only',
+    'domestic sites answering while international controls fail are classified as a national-only network');
   t.ok(result({ internet: true, service: 'region' }) === 'geo',
     'only an explicit regional refusal is classified as geo restriction');
   t.ok(result({ internet: true, dnsProbe: { hits: [{ host: 'x', addrs: ['127.0.0.1'] }], answered: 3, asked: 6 } }) === 'dns_poison',
