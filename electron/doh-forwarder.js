@@ -461,7 +461,8 @@ class DohForwarder {
   }
 
   setHostProfile(host, profile) {
-    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const raw = String(host || '').trim().toLowerCase();
+    const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
     if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
     const { getIranDnsPresetByCode } = require('./iran-dns-presets');
     const id = Number(profile);
@@ -473,14 +474,16 @@ class DohForwarder {
   }
 
   clearHostProfile(host) {
-    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const raw = String(host || '').trim().toLowerCase();
+    const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
     const changed = this.hostProfiles.delete(h);
     if (changed) this.cache.clear();
     return changed;
   }
 
   profileForHost(host) {
-    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const raw = String(host || '').trim().toLowerCase();
+    const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
     let best = '', id = 0;
     for (const [domain, profile] of this.hostProfiles) {
       if ((h === domain || h.endsWith(`.${domain}`)) && domain.length > best.length) {
