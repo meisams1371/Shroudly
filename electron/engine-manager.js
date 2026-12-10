@@ -1648,7 +1648,9 @@ class EngineManager {
         const rawHost = String(msg.host || '').trim().toLowerCase();
         const host = rawHost.endsWith('.') ? rawHost.slice(0, -1) : rawHost;
         if (host) this._dnsProbePending.delete(host);
-        if (msg.reason === 'busy' && host) {
+        if (msg.reason === 'probe_unavailable' && host) {
+          this.log('info', `${host}: DNS preset scan is unavailable in the current connection mode; no DNS profile was saved`);
+        } else if (msg.reason === 'busy' && host) {
           // Another host is being tested: retry soon, not after the full-day
           // per-host cooldown.
           this._dnsProbeAt.set(host, Date.now() - DNS_PROBE_COOLDOWN_MS + 30000);
