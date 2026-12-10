@@ -124,10 +124,10 @@ const listening = (srv) => new Promise((r) => (srv.listening ? r() : srv.once('l
     const P = await H.freePort();
     const eng = await H.startEngine(P, [
       '--auto', '--doh-port', String(dns.port),
-      '--upstream-file', file('probe-upstream.txt', `socks5://127.0.0.1:${up.address().port}\\n`),
+      '--upstream-file', file('probe-upstream.txt', `socks5://127.0.0.1:${up.address().port}\n`),
     ]);
     const before = eng.out.length;
-    eng.proc.stdin.write('PROBE-DNS blocked.example\\n');
+    eng.proc.stdin.write('PROBE-DNS blocked.example\n');
     for (let i = 0; i < 30 && !eng.out.slice(before).includes('"reason":"probe_unavailable"'); i++) await H.sleep(100);
     t.ok(eng.out.slice(before).includes('"type":"dns_profile","host":"blocked.example","ok":false,"reason":"probe_unavailable"'),
       'per-site DNS scan is disabled with an upstream proxy instead of testing a misleading direct route');
