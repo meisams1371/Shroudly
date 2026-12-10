@@ -474,7 +474,7 @@ class EngineManager {
     return {
       strategy,
       autoProbe: s.autoMode !== false,          // "auto mode" now means real auto-probe
-      useDoh: s.dnsProtection !== false,        // encrypted DNS: default on
+      useDoh: s.dnsProtection === true,         // global encrypted DNS is opt-in; Auto-probe learns per-site DNS
       preferIpv6: s.preferIpv6 === true,
       // Default: everything goes through Shroudly. That is what makes a blocked
       // site work without anyone having to know its name in advance, and it is
