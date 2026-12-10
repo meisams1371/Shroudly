@@ -23,7 +23,7 @@ name: Tauri build
 
 on:
   push:
-    branches: [tauri]
+    branches: [tauri, feature/per-site-dns-autoprobe]
   pull_request:
     paths:
       - 'tauri/**'
