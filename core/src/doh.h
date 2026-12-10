@@ -20,6 +20,9 @@ int  doh_resolve(const char *name, uint16_t port, int want6,
 /* Resolve strictly with one local-forwarder DNS preset (probe only). No fallback. */
 int  doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
                          struct sockaddr_storage *out, socklen_t *outlen);
+/* All usable addresses returned by the selected profile; no fallback. */
+int  doh_resolve_profile_all(const char *name, uint16_t port, int want6, int profile,
+                             struct sockaddr_storage *out, socklen_t *outlen, int max);
 /* Every usable address of the name (A, or AAAA when want6), in DNS order, up
  * to max. Returns how many were filled in, or -1. Answers are cached for their
  * TTL, held between 20 s and 5 minutes, and still handed out for 10 minutes
