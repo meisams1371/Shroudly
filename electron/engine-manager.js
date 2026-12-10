@@ -947,7 +947,10 @@ class EngineManager {
   _restoreDnsProfiles(now = Date.now()) {
     const profiles = this._learnedDnsProfiles(now);
     const entries = Object.entries(profiles);
-    if (!entries.length || !this.proc || !this.proc.stdin || !this.proc.stdin.writable) return;
+    if (!entries.length) return;
+    // Rebuild the forwarder's in-memory host map after a full app restart.
+    for (const [host, profile] of entries) this.doh.setHostProfile(host, profile);
+    if (!this.proc || !this.proc.stdin || !this.proc.stdin.writable) return;
     try {
       this.proc.stdin.write(entries.map(([host, profile]) => `DNS-PROFILE ${host} ${profile}\n`).join('') + 'DNS-CLEAR\n');
       this.log('info', `DNS profiles remembered for ${entries.length} sites restored`);
