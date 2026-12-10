@@ -8,6 +8,8 @@
  * with a ServerHello. Returns the index of the first working preset, or -1.
  * Writes a human line to stdout for the UI log. */
 int probe_host(const char *host, const engine_config *cfg);
+/* Try the built-in DNS presets for this host after the normal methods failed. */
+void probe_dns_profiles(const char *host, const engine_config *cfg);
 
 void engine_learn(const char *host, int preset); /* defined in engine.c */
 
