@@ -12,6 +12,7 @@
  * elevated IPC. Emits JSON status lines on stdout.
  *   Commands:  STATS            -> emit one stats line
  *              PROBE <host>     -> auto-detect a working strategy for host
+ *              PROBE-DNS <host> -> try per-site DNS presets after normal methods fail
  *              ADBLOCK <path>   -> block the names of the list in path (adblock.h)
  *              ADBLOCK OFF      -> block nothing
  *              ADBLOCK-CHECK <path> -> is the list in path fit to use?
@@ -428,6 +429,7 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     char *nl = strpbrk(line, "\r\n"); if (nl) *nl = 0;
     if (!strncmp(line, "STOP", 4)) break;
     else if (!strncmp(line, "STATS", 5)) engine_emit_stats();
+    else if (!strncmp(line, "PROBE-DNS ", 10)) probe_dns_profiles(line + 10, &g_cfg);
     else if (!strncmp(line, "PROBE ", 6)) probe_host(line + 6, &g_cfg);
     else if (!strcmp(line, "ADBLOCK OFF")) {
       adblock_off();
