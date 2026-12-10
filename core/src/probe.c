@@ -175,7 +175,7 @@ int probe_host(const char *host_in, const engine_config *cfg) {
 static atomic_int dns_profile_busy = 0;
 
 static int test_strategy_dns_profile(const char *host, const strategy *st, int profile,
-                                     uint64_t deadline) {
+                                     int strategy_index, uint64_t deadline, int *used_strategy) {
   struct sockaddr_storage addrs[DOH_MAX_ADDRS];
   socklen_t lens[DOH_MAX_ADDRS];
   int count = doh_resolve_profile_all(host, 443, 0, profile, addrs, lens, DOH_MAX_ADDRS);
@@ -191,7 +191,7 @@ static int test_strategy_dns_profile(const char *host, const strategy *st, int p
     if (!engine_is_running() || now_ms() >= deadline) break;
     sock_t s = socket(addrs[i].ss_family, SOCK_STREAM, IPPROTO_TCP);
     if (s == SOCK_INVALID) continue;
-    if (sock_connect_timeout(s, (struct sockaddr *)&addrs[i], (int)lens[i], 1800) != 0) {
+    if (sock_connect_timeout(s, (struct sockaddr *)&addrs[i], (int)lens[i], 1500) != 0) {
       sock_close(s);
       continue;
     }
@@ -202,12 +202,24 @@ static int test_strategy_dns_profile(const char *host, const strategy *st, int p
     if (sock_wait_readable(s, 1800) == 1) {
       uint8_t r[16];
       int n = recv(s, (char *)r, sizeof(r), 0);
-      if (n >= 1 && (r[0] == 0x16 || r[0] == 0x15)) ok = 1;
+      /* Require a TLS handshake record, not merely an alert: an alert can
+       * mean the destination itself rejected this client or request. */
+      if (n >= 3 && r[0] == 0x16 && r[1] == 0x03 && r[2] <= 0x04) ok = 1;
     }
     sock_close(s);
-    if (ok) return 1;
+    if (ok) {
+      if (used_strategy) *used_strategy = strategy_index;
+      return 1;
+    }
   }
   return 0;
+}
+
+static void dns_profile_found(const char *host, int profile, int strategy_index) {
+  const strategy *st = strategy_index >= 0 ? strategy_preset(strategy_index) : NULL;
+  engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":true,\"profile\":%d,\"strategy\":\"%s\"}\n",
+                host, profile, st ? st->name : "none");
+  if (strategy_index >= 0) engine_learn(host, strategy_index);
 }
 
 static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg) {
@@ -218,21 +230,40 @@ static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg
     engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"encrypted_dns_off\"}\n", hbuf);
     return;
   }
+
   int best = engine_best_strategy();
-  const strategy *st = best >= 0 ? strategy_preset(best) : NULL;
+  int strategy_count = strategy_preset_count();
   /* Private Iranian resolvers first (fast when the ISP routes them), then
    * public alternatives. IDs match electron/iran-dns-presets.js. */
   static const int order[DOH_PROFILE_COUNT] = { 3, 4, 5, 1, 2, 6 };
   uint64_t deadline = now_ms() + 30000;
-  for (int i = 0; i < DOH_PROFILE_COUNT; i++) {
+  for (int p = 0; p < DOH_PROFILE_COUNT; p++) {
     if (!engine_is_running() || now_ms() >= deadline) return;
-    int profile = order[i];
-    if (test_strategy_dns_profile(host_in, st, profile, deadline)) {
-      if (!engine_is_running()) return;
-      engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":true,\"profile\":%d,\"strategy\":\"%s\"}\n",
-                    hbuf, profile, st ? st->name : "none");
-      if (best >= 0) engine_learn(host_in, best);
+    const int profile = order[p];
+    int used = -2;
+
+    /* Try the unmodified connection first: an alternate DNS answer alone
+     * may be the missing piece. */
+    if (test_strategy_dns_profile(host_in, NULL, profile, -1, deadline, &used)) {
+      if (engine_is_running()) dns_profile_found(hbuf, profile, used);
       return;
+    }
+
+    /* Then the network's best known packet technique, followed by every
+     * other per-site technique. A DNS profile is paired with techniques;
+     * it does not replace the normal strategy search. */
+    if (best >= 0 && best < strategy_count) {
+      if (test_strategy_dns_profile(host_in, strategy_preset(best), profile, best, deadline, &used)) {
+        if (engine_is_running()) dns_profile_found(hbuf, profile, used);
+        return;
+      }
+    }
+    for (int s = 0; s < strategy_count; s++) {
+      if (s == best || !engine_is_running() || now_ms() >= deadline) continue;
+      if (test_strategy_dns_profile(host_in, strategy_preset(s), profile, s, deadline, &used)) {
+        if (engine_is_running()) dns_profile_found(hbuf, profile, used);
+        return;
+      }
     }
   }
   if (engine_is_running())
