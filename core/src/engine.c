@@ -989,6 +989,7 @@ static void net_forget(void) {
 
 /* The app says the network changed (NET-CHANGED). */
 void engine_network_changed(void) { net_forget(); }
+int engine_best_strategy(void) { return net_best(); }
 
 /* Advanced mode beside the engine (engine_set_advanced). */
 static atomic_int g_advanced;
