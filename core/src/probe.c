@@ -176,7 +176,7 @@ static atomic_int dns_profile_busy = 0;
 
 static int dns_profile_available(const engine_config *cfg) {
   struct sockaddr_in local;
-  return cfg && cfg->auto_probe && doh_local_addr(&local) == 0;
+  return cfg && cfg->auto_probe && !cfg->use_doh && doh_local_addr(&local) == 0;
 }
 
 static int test_strategy_dns_addresses(const char *host, const strategy *st,
