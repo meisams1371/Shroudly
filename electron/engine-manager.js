@@ -960,7 +960,7 @@ class EngineManager {
     // The core keeps address answers too. Invalidate them once so its very
     // next connection uses this host's newly learned resolver.
     if (this.proc && this.proc.stdin && this.proc.stdin.writable) {
-      try { this.proc.stdin.write('DNS-CLEAR\\n'); } catch {}
+      try { this.proc.stdin.write('DNS-CLEAR\n'); } catch {}
     }
     this.log('success', `${h}: DNS preset learned — ${preset.label}; only this domain and its subdomains use it`);
     return true;
@@ -981,7 +981,7 @@ class EngineManager {
     this._dnsProbePending.add(h);
     this.log('info', `${h}: normal packet techniques did not open it; testing DNS presets for this domain only`);
     try {
-      this.proc.stdin.write(`PROBE-DNS ${h}\\n`);
+      this.proc.stdin.write(`PROBE-DNS ${h}\n`);
       return true;
     } catch {
       this._dnsProbePending.delete(h);
@@ -1633,6 +1633,7 @@ class EngineManager {
       case 'dns_profile':
         if (msg.host) this._dnsProbePending.delete(String(msg.host).toLowerCase());
         if (msg.ok && this._rememberDnsProfile(msg.host, msg.profile)) {
+          if (msg.strategy && msg.strategy !== 'none') this._rememberTechnique(msg.host, msg.strategy);
           // Learned and persisted; all unrelated hosts keep their usual route.
         } else if (msg.host) {
           this.log('info', `${msg.host}: no DNS preset produced a successful TLS connection; the normal per-site techniques remain unchanged`);
