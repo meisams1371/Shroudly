@@ -1529,6 +1529,7 @@ class EngineManager {
         const upNow = msg.note === 'silent' && opened != null && Date.now() - opened < OPENED_RECENTLY_MS && !this.wake.recent(WAKE_QUIET_MS)
           && this.receivedWithin(QUIET_PROOF_MS) && !this._movedLately();
         if (msg.note === 'silent' && !upNow) {
+          this._autoDnsProbe(msg.host);
           if (!this.blockedHosts.has(msg.host)) {
             if (this.blockedHosts.size > 400) this.blockedHosts.clear();
             this.blockedHosts.add(msg.host);
@@ -1600,6 +1601,9 @@ class EngineManager {
         if (msg.raw) { try { this.onRaw('unreachable', msg); } catch {} break; }
         try { this.onHostEvent('unreachable', msg.host, msg.stage || null); } catch {}
         this._onUnreachable(msg.host, msg.stage);
+        // An alternate resolver can supply a different address when the
+        // system/built-in DNS could not resolve this hostname or its IPs.
+        this._autoDnsProbe(msg.host);
         break;
       case 'send_failed':
         this.log('warning', `${msg.host}: connection dropped while sending (${msg.family})`);
@@ -1630,15 +1634,23 @@ class EngineManager {
       case 'udp_full':
         this.log('warning', `UDP: ${msg.max} flows at once, the most the engine takes; a new one (a game, a call, an app's QUIC) was refused until others end`);
         break;
-      case 'dns_profile':
-        if (msg.host) this._dnsProbePending.delete(String(msg.host).toLowerCase());
-        if (msg.ok && this._rememberDnsProfile(msg.host, msg.profile)) {
-          if (msg.strategy && msg.strategy !== 'none') this._rememberTechnique(msg.host, msg.strategy);
+      case 'dns_profile': {
+        const rawHost = String(msg.host || '').trim().toLowerCase();
+        const host = rawHost.endsWith('.') ? rawHost.slice(0, -1) : rawHost;
+        if (host) this._dnsProbePending.delete(host);
+        if (msg.reason === 'busy' && host) {
+          // Another host is being tested: retry soon, not after the full-day
+          // per-host cooldown.
+          this._dnsProbeAt.set(host, Date.now() - DNS_PROBE_COOLDOWN_MS + 30000);
+          this.log('info', `${host}: DNS profile scan is busy; it will be retried shortly`);
+        } else if (msg.ok && this._rememberDnsProfile(host, msg.profile)) {
+          if (msg.strategy && msg.strategy !== 'none') this._rememberTechnique(host, msg.strategy);
           // Learned and persisted; all unrelated hosts keep their usual route.
-        } else if (msg.host) {
-          this.log('info', `${msg.host}: no DNS preset produced a successful TLS connection; the normal per-site techniques remain unchanged`);
+        } else if (host) {
+          this.log('info', `${host}: no DNS preset produced a successful TLS connection; the normal per-site techniques remain unchanged`);
         }
         break;
+      }
       case 'probe':
         if (msg.ok && msg.strategy === 'none') {
           this.log('info', `Auto: ${msg.host} is not blocked here`);
@@ -2069,6 +2081,7 @@ class EngineManager {
 
   async _onClose(code, run = null) {
     const wasActive = this.active;
+    this._dnsProbePending.clear();
     this.proc = null;
     this._exitCode = code;
     this._udpGateChanged();
