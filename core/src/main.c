@@ -291,7 +291,7 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     else if (!strcmp(argv[i], "--help")) { usage(); return 0; }
   }
 
-  if (g_cfg.use_doh && g_doh_fwd_port > 0) doh_set_local(g_doh_fwd_ip, g_doh_fwd_port);
+  if (g_doh_fwd_port > 0) doh_set_local(g_doh_fwd_ip, g_doh_fwd_port);
   else doh_set_local(NULL, 0);   /* none: not even one an earlier run named */
   doh_set_strict(dns_strict);
   if (bad_fake_net) {
