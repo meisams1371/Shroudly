@@ -179,12 +179,12 @@ static int dns_profile_available(const engine_config *cfg) {
   return cfg && cfg->auto_probe && doh_local_addr(&local) == 0;
 }
 
-static int test_strategy_dns_profile(const char *host, const strategy *st, int profile,
-                                     int strategy_index, uint64_t deadline, int *used_strategy) {
-  struct sockaddr_storage addrs[DOH_MAX_ADDRS];
-  socklen_t lens[DOH_MAX_ADDRS];
-  int count = doh_resolve_profile_all(host, 443, 0, profile, addrs, lens, DOH_MAX_ADDRS);
-  if (count < 1) return 0;
+static int test_strategy_dns_addresses(const char *host, const strategy *st,
+                                        const struct sockaddr_storage *addrs,
+                                        const socklen_t *lens, int count,
+                                        int strategy_index, uint64_t deadline,
+                                        int *used_strategy) {
+  if (!host || !addrs || !lens || count < 1) return 0;
 
   uint8_t ch[512];
   int chlen = build_clienthello(ch, host);
@@ -246,10 +246,18 @@ static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg
     if (!engine_is_running() || now_ms() >= deadline) return;
     const int profile = order[p];
     int used = -2;
+    struct sockaddr_storage addrs[DOH_MAX_ADDRS];
+    socklen_t lens[DOH_MAX_ADDRS];
+
+    /* Resolve once per preset, then reuse the exact same addresses for every
+     * packet technique. Re-querying DNS for every strategy wasted most of
+     * the 30-second scan budget and could prevent later resolvers being tried. */
+    int count = doh_resolve_profile_all(host_in, 443, 0, profile, addrs, lens, DOH_MAX_ADDRS);
+    if (count < 1) continue;
 
     /* Try the unmodified connection first: an alternate DNS answer alone
      * may be the missing piece. */
-    if (test_strategy_dns_profile(host_in, NULL, profile, -1, deadline, &used)) {
+    if (test_strategy_dns_addresses(host_in, NULL, addrs, lens, count, -1, deadline, &used)) {
       if (engine_is_running()) dns_profile_found(hbuf, profile, used);
       return;
     }
@@ -258,14 +266,14 @@ static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg
      * other per-site technique. A DNS profile is paired with techniques;
      * it does not replace the normal strategy search. */
     if (best >= 0 && best < strategy_count) {
-      if (test_strategy_dns_profile(host_in, strategy_preset(best), profile, best, deadline, &used)) {
+      if (test_strategy_dns_addresses(host_in, strategy_preset(best), addrs, lens, count, best, deadline, &used)) {
         if (engine_is_running()) dns_profile_found(hbuf, profile, used);
         return;
       }
     }
     for (int s = 0; s < strategy_count; s++) {
       if (s == best || !engine_is_running() || now_ms() >= deadline) continue;
-      if (test_strategy_dns_profile(host_in, strategy_preset(s), profile, s, deadline, &used)) {
+      if (test_strategy_dns_addresses(host_in, strategy_preset(s), addrs, lens, count, s, deadline, &used)) {
         if (engine_is_running()) dns_profile_found(hbuf, profile, used);
         return;
       }
