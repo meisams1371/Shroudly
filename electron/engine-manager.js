@@ -1381,19 +1381,11 @@ class EngineManager {
 
     if (d.forgedDns.length) {
       const names = d.forgedDns.map((h) => h.host).join(', ');
-      if (this.store.get('dnsProtection') === false) {
-        // The user switched it off and their network is forging answers. The
-        // engine reads this setting once, at startup, and this check finishes
-        // after it has already started — so flipping the setting is not enough,
-        // the engine has to be restarted to pick it up. Guarded so it can only
-        // happen once per session, and not gated on `active`, which may still
-        // be false at the moment this resolves.
-        this.store.set('dnsProtection', true);
-        this.log('warning', `Your DNS is being tampered with (${names}). Encrypted DNS has been switched back on automatically.`);
-        if (!this._dnsAutoFixed) {
-          this._dnsAutoFixed = true;
-          setTimeout(() => { if (this.active) this.restart().catch(() => {}); }, 1200);
-        }
+      if (!this._settings().useDoh) {
+        // A forged system answer is a reason to learn a resolver for the
+        // affected site, not to turn global DNS on for every destination.
+        // Auto-probe tests a DNS preset only after ordinary techniques fail.
+        this.log('warning', `Your DNS is being tampered with (${names}). Global encrypted DNS remains off; Auto mode will test DNS presets only for sites that need them.`);
       } else {
         this.log('info', `Your provider's DNS returns forged answers for ${names}; Shroudly's encrypted DNS is handling it.`);
       }
