@@ -114,6 +114,26 @@ const listening = (srv) => new Promise((r) => (srv.listening ? r() : srv.once('l
     eng2.stop(); other.close();
   }
 
+  // Per-site DNS probing uses direct TCP sockets. With an upstream proxy,
+  // that would test a different route from real traffic and could learn a
+  // resolver/technique combination that the user's actual connection never uses.
+  {
+    const dns = await H.dnsStub({});
+    const up = socksServer(sitePort);
+    await listening(up);
+    const P = await H.freePort();
+    const eng = await H.startEngine(P, [
+      '--auto', '--doh-port', String(dns.port),
+      '--upstream-file', file('probe-upstream.txt', `socks5://127.0.0.1:${up.address().port}\\n`),
+    ]);
+    const before = eng.out.length;
+    eng.proc.stdin.write('PROBE-DNS blocked.example\\n');
+    for (let i = 0; i < 30 && !eng.out.slice(before).includes('"reason":"probe_unavailable"'); i++) await H.sleep(100);
+    t.ok(eng.out.slice(before).includes('"type":"dns_profile","host":"blocked.example","ok":false,"reason":"probe_unavailable"'),
+      'per-site DNS scan is disabled with an upstream proxy instead of testing a misleading direct route');
+    eng.stop(); up.close(); dns.close();
+  }
+
   // A file that cannot be used: the engine does not start without it.
   for (const [name, text] of [['bad1', 'ftp://1.2.3.4:21'], ['bad2', 'socks5://host-without-port'], ['bad3', 'socks5://h:99999'], ['bad4', 'socks5://a:b@c:1\nsocks5://d:2']]) {
     const P = await H.freePort();
