@@ -73,7 +73,8 @@ function staged(answers, opts = {}) {
 }
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
-/* Per-site DNS is scoped to a domain boundary, and the private EDNS option
+(async () => {
+  /* Per-site DNS is scoped to a domain boundary, and the private EDNS option
  * selects one resolver only for that lookup. It must never leak to siblings
  * or names that merely end with the same letters. */
 {
@@ -114,7 +115,6 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 }
 const restS = (r) => Math.max(0, Math.round((r.restUntil - Date.now()) / 1000));
 
-(async () => {
   // One connection lost with ten lookups in flight on it (a blip of 300 ms
   // during a busy page): one failure for each route it touched, rested 2 s.
   // It used to count ten, and rest the best routes for five minutes.
