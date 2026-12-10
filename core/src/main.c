@@ -441,6 +441,10 @@ int engine_main(int argc, char **argv, FILE *in, FILE *out, int embedded) {
     else if (!strcmp(line, "ALLOW-CLEAR")) adblock_allow_clear();
     /* Another DNS server chosen (Settings): the answers kept from the last
      * one go, so the next lookup asks the new one. */
+    else if (!strncmp(line, "DNS-PROFILE ", 12)) {
+      char host[256]; int profile = 0;
+      if (sscanf(line + 12, "%255s %d", host, &profile) == 2) engine_dns_profile_set(host, profile);
+    }
     else if (!strcmp(line, "DNS-CLEAR")) doh_clear_cache();
     /* The user's own DNS server set to be used alone, or no longer. */
     else if (!strcmp(line, "DNS-STRICT 1")) doh_set_strict(1);
