@@ -497,11 +497,11 @@ class EngineManager {
   _args(cfg) {
     const a = ['--listen', '127.0.0.1', '--port', String(cfg.port), '--strategy', cfg.strategy];
     if (cfg.autoProbe) a.push('--auto');
-    if (cfg.useDoh) {
-      a.push('--doh');
-      if (this.dohPort) a.push('--doh-port', String(this.dohPort));
-      if (this.dohPort && this.customDnsStrict()) a.push('--dns-strict');
-    }
+    if (cfg.useDoh) a.push('--doh');
+    // The local forwarder also serves strict, per-site Auto-probe trials.
+    // Passing its port does not turn encrypted DNS on for ordinary lookups.
+    if ((cfg.useDoh || cfg.autoProbe) && this.dohPort) a.push('--doh-port', String(this.dohPort));
+    if (cfg.useDoh && this.dohPort && this.customDnsStrict()) a.push('--dns-strict');
     if (cfg.preferIpv6) a.push('--ipv6');
     for (const d of this.watch) a.push('--watch', d);
     const list = cfg.adBlock ? this.adblockFile() : null;
@@ -972,7 +972,7 @@ class EngineManager {
     if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
     const cfg = this._settings();
     if (!this.active || !this.proc || !this.proc.stdin || !this.proc.stdin.writable
-        || !this.dohPort || !cfg.autoProbe || !cfg.useDoh || this.advice.offline) return false;
+        || !this.dohPort || !cfg.autoProbe || this.advice.offline) return false;
     if (this.doh.profileForHost(h) || this._dnsProbePending.has(h)) return false;
     const now = Date.now();
     if (now - (this._dnsProbeAt.get(h) || 0) < DNS_PROBE_COOLDOWN_MS) return false;
@@ -1155,7 +1155,7 @@ class EngineManager {
 
     // Start the local DoH forwarder so the engine gets real encrypted DNS.
     // If it can't start, the engine falls back to public UDP resolvers.
-    if (cfg.useDoh && !this.dohPort) {
+    if ((cfg.useDoh || cfg.autoProbe) && !this.dohPort) {
       try { this.dohPort = await this.doh.start(this.lastDohPort); this.lastDohPort = this.dohPort; }
       catch (e) { this.dohPort = 0; this.log('warning', `Encrypted DNS unavailable: ${e.message}`); }
     }
@@ -2191,7 +2191,7 @@ class EngineManager {
       this.expectingStop = false;
       // DNS protection may have just been turned on: start the forwarder;
       // or turned off: it keeps running harmlessly and is dropped on stop().
-      if (cfg.useDoh && !this.dohPort) {
+      if ((cfg.useDoh || cfg.autoProbe) && !this.dohPort) {
         try { this.dohPort = await this.doh.start(this.lastDohPort); this.lastDohPort = this.dohPort; } catch { this.dohPort = 0; }
       }
       this._setAdvice({ ownServerDown: null });
