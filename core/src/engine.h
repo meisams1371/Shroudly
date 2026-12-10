@@ -147,6 +147,8 @@ int  engine_avoid(const char *host, unsigned mask, uint64_t age);
 /* NET-CHANGED: the device is on another network now; what opened sites on
  * the last one (see net_best in engine.c) is no longer presumed here. */
 void engine_network_changed(void);
+/* Best packet-desync technique proven on this network, or -1 when unknown. */
+int  engine_best_strategy(void);
 /* The app says whether Advanced mode runs beside it (ADVANCED 1 / 0): it
  * escalates a server that cut a connection after its handshake (cut_addr),
  * so such a cut is not taken for one no technique gets past. */
