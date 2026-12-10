@@ -34,6 +34,7 @@ const LogGate = require('./log-gate');
 const { cleanAllow } = require('./adblock');
 const SecurityBlock = require('./security-block');
 const OwnServer = require('./own-server');
+const { getIranDnsPresetByCode } = require('./iran-dns-presets');
 
 /* A server's addresses (both families, at most 8): the name looked up, or
  * the address itself; none when it cannot be looked up within two seconds
@@ -138,6 +139,9 @@ const LEARNED_MAX = 300;
 const LEARNED_RAW_KEY = 'learnedRawTechniques';
 const LEARNED_RAW_MAX = 100;
 const LEARNED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const LEARNED_DNS_KEY = 'learnedDnsProfiles';
+const LEARNED_DNS_MAX = 100;
+const DNS_PROBE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 /* A host that could not be reached at all is logged at once, then again at
  * most every half hour (log-gate.js): a browser or a game retries a dead
@@ -396,6 +400,9 @@ class EngineManager {
       onState: (state) => this._setAdvice({ dnsDown: state === 'down' }),
     });
     this.doh.setCustom(this.customDns(), { strict: this.customDnsStrict(), proxy: this.customDnsProxy() });
+    this._dnsProbePending = new Set();
+    this._dnsProbeAt = new Map();
+    this.doh.setHostProfiles(this._learnedDnsProfiles());
     this.dohPort = 0;
     this.lastDohPort = 0;
 
@@ -919,6 +926,65 @@ class EngineManager {
     const keep = this._learned(Date.now(), key).filter(([h]) => h !== host).slice(-(max - 1));
     keep.push([host, { s: technique, t }]);
     try { this.store.set(key, Object.fromEntries(keep)); } catch {}
+  }
+
+  /* DNS resolver choices are learned per domain, independently of packet
+   * techniques. They expire after the same month as those techniques. */
+  _learnedDnsProfiles(now = Date.now()) {
+    const all = this.store.get(LEARNED_DNS_KEY);
+    if (!all || typeof all !== 'object') return {};
+    const valid = Object.entries(all)
+      .filter(([host, value]) => /^[a-z0-9.-]{1,253}$/i.test(host) && value
+        && Number.isInteger(Number(value.p)) && !!getIranDnsPresetByCode(Number(value.p))
+        && Number.isFinite(value.t) && now - value.t < LEARNED_TTL_MS)
+      .map(([host, value]) => [host.toLowerCase(), { p: Number(value.p), t: value.t > now ? now : value.t }])
+      .sort((a, b) => a[1].t - b[1].t)
+      .slice(-LEARNED_DNS_MAX);
+    return Object.fromEntries(valid.map(([host, value]) => [host, value.p]));
+  }
+
+  _rememberDnsProfile(host, profile, t = Date.now()) {
+    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const id = Number(profile);
+    const preset = getIranDnsPresetByCode(id);
+    if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..') || !preset) return false;
+    const all = this.store.get(LEARNED_DNS_KEY);
+    const entries = all && typeof all === 'object' ? Object.entries(all) : [];
+    const keep = entries.filter(([name, value]) => name !== h && value && Number.isFinite(value.t)
+      && t - value.t < LEARNED_TTL_MS && getIranDnsPresetByCode(Number(value.p)))
+      .slice(-(LEARNED_DNS_MAX - 1));
+    keep.push([h, { p: id, t }]);
+    try { this.store.set(LEARNED_DNS_KEY, Object.fromEntries(keep)); } catch {}
+    this.doh.setHostProfile(h, id);
+    // The core keeps address answers too. Invalidate them once so its very
+    // next connection uses this host's newly learned resolver.
+    if (this.proc && this.proc.stdin && this.proc.stdin.writable) {
+      try { this.proc.stdin.write('DNS-CLEAR\\n'); } catch {}
+    }
+    this.log('success', `${h}: DNS preset learned — ${preset.label}; only this domain and its subdomains use it`);
+    return true;
+  }
+
+  _autoDnsProbe(host) {
+    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
+    const cfg = this._settings();
+    if (!this.active || !this.proc || !this.proc.stdin || !this.proc.stdin.writable
+        || !this.dohPort || !cfg.autoProbe || !cfg.useDoh || this.advice.offline) return false;
+    if (this.doh.profileForHost(h) || this._dnsProbePending.has(h)) return false;
+    const now = Date.now();
+    if (now - (this._dnsProbeAt.get(h) || 0) < DNS_PROBE_COOLDOWN_MS) return false;
+    this._dnsProbeAt.set(h, now);
+    if (this._dnsProbeAt.size > 400) this._dnsProbeAt.clear();
+    this._dnsProbePending.add(h);
+    this.log('info', `${h}: normal packet techniques did not open it; testing DNS presets for this domain only`);
+    try {
+      this.proc.stdin.write(`PROBE-DNS ${h}\\n`);
+      return true;
+    } catch {
+      this._dnsProbePending.delete(h);
+      return false;
+    }
   }
 
   _avoids(now = Date.now()) {
@@ -1504,6 +1570,7 @@ class EngineManager {
           // through Tor next: told only if Tor does not carry it.
           if (typeof this.onSiteBlocked === 'function') this._tellBlocked(msg.host);
         }
+        this._autoDnsProbe(msg.host);
         break;
       // The browser turned down the handshake a technique produced: the
       // server answered it with another certificate (#68, DDoS-Guard and a
@@ -1570,6 +1637,14 @@ class EngineManager {
       // Every UDP flow the engine takes at once is in use (core/src/engine.c).
       case 'udp_full':
         this.log('warning', `UDP: ${msg.max} flows at once, the most the engine takes; a new one (a game, a call, an app's QUIC) was refused until others end`);
+        break;
+      case 'dns_profile':
+        if (msg.host) this._dnsProbePending.delete(String(msg.host).toLowerCase());
+        if (msg.ok && this._rememberDnsProfile(msg.host, msg.profile)) {
+          // Learned and persisted; all unrelated hosts keep their usual route.
+        } else if (msg.host) {
+          this.log('info', `${msg.host}: no DNS preset produced a successful TLS connection; the normal per-site techniques remain unchanged`);
+        }
         break;
       case 'probe':
         if (msg.ok && msg.strategy === 'none') {
