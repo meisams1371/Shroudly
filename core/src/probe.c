@@ -215,7 +215,7 @@ static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg
   json_host(hbuf, sizeof(hbuf), host_in);
   if (!engine_is_running()) return;
   if (!cfg || !cfg->use_doh) {
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"encrypted_dns_off\\"}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"encrypted_dns_off\"}\n", hbuf);
     return;
   }
   int best = engine_best_strategy();
@@ -229,14 +229,14 @@ static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg
     int profile = order[i];
     if (test_strategy_dns_profile(host_in, st, profile, deadline)) {
       if (!engine_is_running()) return;
-      engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":true,\\"profile\\":%d,\\"strategy\\":\\"%s\\"}\\n",
+      engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":true,\"profile\":%d,\"strategy\":\"%s\"}\n",
                     hbuf, profile, st ? st->name : "none");
       if (best >= 0) engine_learn(host_in, best);
       return;
     }
   }
   if (engine_is_running())
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false}\n", hbuf);
 }
 
 /* Auto-probing must not occupy the engine's command loop: STOP, STATS and
@@ -260,18 +260,18 @@ void probe_dns_profiles(const char *host_in, const engine_config *cfg) {
   char hbuf[256];
   json_host(hbuf, sizeof(hbuf), host_in);
   if (!cfg || !cfg->use_doh) {
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"encrypted_dns_off\\"}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"encrypted_dns_off\"}\n", hbuf);
     return;
   }
   int expected = 0;
   if (!atomic_compare_exchange_strong(&dns_profile_busy, &expected, 1)) {
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"busy\\"}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"busy\"}\n", hbuf);
     return;
   }
   dns_profile_job *job = (dns_profile_job *)calloc(1, sizeof(*job));
   if (!job) {
     atomic_store(&dns_profile_busy, 0);
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"memory\\"}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"memory\"}\n", hbuf);
     return;
   }
   snprintf(job->host, sizeof(job->host), "%s", hbuf);
@@ -279,6 +279,6 @@ void probe_dns_profiles(const char *host_in, const engine_config *cfg) {
   if (thread_spawn(dns_profile_worker, job, 0) != 0) {
     free(job);
     atomic_store(&dns_profile_busy, 0);
-    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"thread\\"}\\n", hbuf);
+    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"thread\"}\n", hbuf);
   }
 }
