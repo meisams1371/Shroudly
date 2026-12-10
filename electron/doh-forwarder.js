@@ -736,7 +736,8 @@ class DohForwarder {
    * temporarily unavailable, fall back to the normal encrypted-DNS routes;
    * a user's explicitly strict custom DNS remains authoritative. */
   async resolve(dnsMsg) {
-    const host = questionName(dnsMsg).toLowerCase().replace(/\\.$/, '');
+    const rawHost = questionName(dnsMsg).toLowerCase();
+    const host = rawHost.endsWith('.') ? rawHost.slice(0, -1) : rawHost;
     const profile = this.profileForHost(host);
     if (profile && !(this.custom && this.custom.strict)) {
       try {
@@ -935,7 +936,7 @@ class DohForwarder {
         const t0 = Date.now();
         let told = false;
         const noRoute = () => { if (!told) { told = true; send(noRouteReply(msg)); } };
-        if (this.noRoute && !(this.custom && this.custom.strict)) noRoute();
+        if (!profileId && this.noRoute && !(this.custom && this.custom.strict)) noRoute();
         (profileId ? this.resolveProfile(msg, profileId) : this.resolve(msg))
           .then((answer) => {
             if (key) this.cachePut(key, answer);
