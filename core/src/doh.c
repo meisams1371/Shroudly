@@ -1082,12 +1082,11 @@ int doh_reply_usable(const uint8_t *r, int len, uint16_t qtype) {
 }
 
 /* A bounded, strict test of one DNS profile through the local forwarder.
- * Unlike the ordinary resolver this never falls back to another provider: a
- * response is proof that the requested preset itself answered. */
-int doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
-                        struct sockaddr_storage *out, socklen_t *outlen) {
+ * Unlike the ordinary resolver this never falls back to another provider. */
+int doh_resolve_profile_all(const char *name, uint16_t port, int want6, int profile,
+                            struct sockaddr_storage *out, socklen_t *outlen, int max) {
   if (!g_init) doh_init(NULL, NULL);
-  if (!name || !out || !outlen || profile < 1 || profile > DOH_PROFILE_COUNT || !g_fwd_port) return -1;
+  if (!name || !out || !outlen || max < 1 || profile < 1 || profile > DOH_PROFILE_COUNT || !g_fwd_port) return -1;
   udp_ask ask;
   if (udp_ask_open_profile(&ask, g_fwd_ip, (uint16_t)g_fwd_port, name, want6, profile) != 0) return -1;
   uint8_t addrs[DOH_MAX_ADDRS][16];
@@ -1101,8 +1100,19 @@ int doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
   udp_ask_close(&ask);
   if (rc != 0 || n < 1) return -1;
   int family = want6 ? AF_INET6 : AF_INET;
-  *outlen = addr_out(family, addrs[0], port, out);
-  return *outlen > 0 ? 0 : -1;
+  int count = n < max ? n : max;
+  int made = 0;
+  for (int i = 0; i < count; i++) {
+    socklen_t len = addr_out(family, addrs[i], port, &out[made]);
+    if (len > 0) outlen[made++] = len;
+  }
+  return made > 0 ? made : -1;
+}
+
+/* Compatibility convenience: the first usable address only. */
+int doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
+                        struct sockaddr_storage *out, socklen_t *outlen) {
+  return doh_resolve_profile_all(name, port, want6, profile, out, outlen, 1) > 0 ? 0 : -1;
 }
 
 int doh_resolve(const char *name, uint16_t port, int want6,
