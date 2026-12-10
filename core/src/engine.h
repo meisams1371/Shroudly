@@ -149,6 +149,9 @@ int  engine_avoid(const char *host, unsigned mask, uint64_t age);
 void engine_network_changed(void);
 /* Best packet-desync technique proven on this network, or -1 when unknown. */
 int  engine_best_strategy(void);
+/* Per-domain DNS learned by Auto-probe; restored by the desktop app. */
+int  engine_dns_profile_set(const char *host, int profile);
+int  engine_dns_profile_for_host(const char *host);
 /* The app says whether Advanced mode runs beside it (ADVANCED 1 / 0): it
  * escalates a server that cut a connection after its handshake (cut_addr),
  * so such a cut is not taken for one no technique gets past. */
