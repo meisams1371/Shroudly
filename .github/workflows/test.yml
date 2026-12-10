@@ -73,6 +73,10 @@ jobs:
       - name: Build the Advanced engine (Linux x64, Windows x64)
         if: matrix.os == 'ubuntu-latest' || matrix.os == 'windows-latest'
         shell: bash
+        env:
+          # Avoid partial shared Zig-cache artifacts between concurrent matrix jobs.
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local-advanced
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global-advanced
         run: |
           if [ "$RUNNER_OS" = Windows ]; then node scripts/build-core-advanced.js --target win32-x64; else bash scripts/ci-linux-advanced.sh amd64; fi
 
