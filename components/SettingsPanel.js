@@ -731,7 +731,7 @@ export default function SettingsPanel({ active = false }) {
   const testingRef = useRef(null);
   const timeoutRef = useRef(null);
   const [settings, setSettings] = useState({
-    strategyId: 'auto', autoMode: true, dnsProtection: true, preferIpv6: false, routeMode: 'all',
+    strategyId: 'auto', autoMode: true, dnsProtection: false, preferIpv6: false, routeMode: 'all',
     autoStart: false, minimizeToTray: true, showNotifications: true, askByItself: true,
   });
   // null while unknown; false greys out "Prefer IPv6" on IPv4-only networks
