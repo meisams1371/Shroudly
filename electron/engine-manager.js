@@ -402,7 +402,7 @@ class EngineManager {
     this.doh.setCustom(this.customDns(), { strict: this.customDnsStrict(), proxy: this.customDnsProxy() });
     this._dnsProbePending = new Set();
     this._dnsProbeAt = new Map();
-    this.doh.setHostProfiles(this._learnedDnsProfiles());
+    this.doh.setHostProfiles(this._settings().useDoh ? {} : this._learnedDnsProfiles());
     this.dohPort = 0;
     this.lastDohPort = 0;
 
@@ -945,11 +945,13 @@ class EngineManager {
 
 
   _restoreDnsProfiles(now = Date.now()) {
-    const profiles = this._learnedDnsProfiles(now);
+    // An explicit global-DNS choice overrides previously learned per-site
+    // profiles. Keep them persisted, but do not apply them to this session.
+    const profiles = this._settings().useDoh ? {} : this._learnedDnsProfiles(now);
     const entries = Object.entries(profiles);
+    this.doh.setHostProfiles(profiles);
     if (!entries.length) return;
     // Rebuild the forwarder's in-memory host map after a full app restart.
-    for (const [host, profile] of entries) this.doh.setHostProfile(host, profile);
     if (!this.proc || !this.proc.stdin || !this.proc.stdin.writable) return;
     try {
       this.proc.stdin.write(entries.map(([host, profile]) => `DNS-PROFILE ${host} ${profile}\n`).join('') + 'DNS-CLEAR\n');
