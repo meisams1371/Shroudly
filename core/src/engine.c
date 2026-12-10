@@ -2312,6 +2312,17 @@ static int resolve_family(const char *host, uint16_t port, int want6, dial_addr 
   return n > 0 ? n : 0;
 }
 
+/* A learned host-specific DNS provider, used even when the global encrypted
+ * DNS mode is off. Unlearned names still use the system resolver in that mode. */
+static int resolve_profile_family(const char *host, uint16_t port, int want6,
+                                  int profile, dial_addr *list) {
+  struct sockaddr_storage sa[DOH_MAX_ADDRS];
+  socklen_t sl[DOH_MAX_ADDRS];
+  int n = doh_resolve_profile_all(host, port, want6, profile, sa, sl, DOH_MAX_ADDRS);
+  for (int i = 0; i < n; i++) { list[i].sa = sa[i]; list[i].sl = sl[i]; }
+  return n > 0 ? n : 0;
+}
+
 static sock_t dial(const char *host, uint16_t port, int prefer6, int use_doh,
                    int budget_ms, int *out_family, dial_info *di) {
   dial_info local;
@@ -2334,14 +2345,21 @@ static sock_t dial(const char *host, uint16_t port, int prefer6, int use_doh,
   int other = 2;                    /* the other family: 0 not looked up, 1 being looked up, 2 known */
   other_lookup *job = NULL;
 
-  if (use_doh) {
+  int site_profile = use_doh ? 0 : engine_dns_profile_for_host(host);
+  if (site_profile > 0) {
+    cnt[0] = resolve_profile_family(host, port, prefer6, site_profile, ad[0]);
+    if (!g_cfg.ipv4_only) cnt[1] = resolve_profile_family(host, port, !prefer6, site_profile, ad[1]);
+    if (cnt[0] + cnt[1] == 0) site_profile = 0; /* provider failed: normal fallback */
+    else other = 2;                            /* both address families were checked */
+  }
+  if (site_profile == 0 && use_doh) {
     cnt[0] = resolve_family(host, port, prefer6, ad[0]);
     /* The name has nothing on the other family: going there first only costs
      * a lookup per connection (an empty answer is not kept), so it ends. */
     if (bad && cnt[0] == 0) fambad_clear(host, bad);
     /* An address literal is all there is; IPv4 only: no other family. */
     other = ip_literal(host) || g_cfg.ipv4_only ? 2 : 0;
-  } else {
+  } else if (site_profile == 0) {
     struct addrinfo hints, *res = NULL;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = g_cfg.ipv4_only ? AF_INET : AF_UNSPEC; hints.ai_socktype = SOCK_STREAM;
