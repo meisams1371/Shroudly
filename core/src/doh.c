@@ -502,6 +502,25 @@ static int dns_build(uint8_t *q, const char *name, uint16_t id, int type) {
   return p;
 }
 
+/* For an explicit DNS-profile trial, append a private EDNS option understood
+ * only by the local Electron forwarder. The option is stripped before the
+ * query leaves this computer. Normal lookups carry no such metadata. */
+#define DNS_PROFILE_OPT 65002
+static int dns_build_profile(uint8_t *q, const char *name, uint16_t id, int type, int profile) {
+  int p = dns_build(q, name, id, type);
+  if (p < 0 || profile <= 0) return p;
+  q[10] = 0; q[11] = 1;             /* one additional OPT record */
+  q[p++] = 0;                       /* root name */
+  q[p++] = 0; q[p++] = 41;          /* OPT */
+  q[p++] = 0x04; q[p++] = 0xd0;     /* UDP payload size: 1232 */
+  q[p++] = 0; q[p++] = 0; q[p++] = 0; q[p++] = 0; /* extended rcode, version, flags */
+  q[p++] = 0; q[p++] = 6;           /* RDLEN */
+  q[p++] = (DNS_PROFILE_OPT >> 8) & 0xff; q[p++] = DNS_PROFILE_OPT & 0xff;
+  q[p++] = 0; q[p++] = 2;           /* option length */
+  q[p++] = (profile >> 8) & 0xff; q[p++] = profile & 0xff;
+  return p;
+}
+
 /* dns_parse: 0 with at least one usable address, DNS_NODATA when the answer
  * is valid but holds no usable record of that type (e.g. a name without
  * AAAA), DNS_NXDOMAIN when the name does not exist, -1 when the reply is
@@ -674,7 +693,7 @@ static void udp_ask_close(udp_ask *a) {
   if (a->s != SOCK_INVALID) { sock_close(a->s); a->s = SOCK_INVALID; }
 }
 
-static int udp_ask_open(udp_ask *a, const char *resolver, uint16_t rport, const char *name, int want6) {
+static int udp_ask_open_profile(udp_ask *a, const char *resolver, uint16_t rport, const char *name, int want6, int profile) {
   memset(a, 0, sizeof(*a));
   a->s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (a->s == SOCK_INVALID) return -1;
@@ -690,7 +709,7 @@ static int udp_ask_open(udp_ask *a, const char *resolver, uint16_t rport, const 
   if (connect(a->s, (struct sockaddr *)&a->to, sizeof(a->to)) != 0) { udp_ask_close(a); return -1; }
 
   a->id = dns_query_id();
-  a->qlen = dns_build(a->q, name, a->id, want6 ? 28 : 1);
+  a->qlen = dns_build_profile(a->q, name, a->id, want6 ? 28 : 1, profile);
   if (a->qlen < 0) { udp_ask_close(a); return -1; }
   if (send(a->s, (const char *)a->q, a->qlen, 0) < 0) { udp_ask_close(a); return -1; }
   /* Replies are read only once the socket says one is there, and a read
@@ -698,6 +717,10 @@ static int udp_ask_open(udp_ask *a, const char *resolver, uint16_t rport, const 
    * the socket said so). */
   sock_set_nonblock(a->s, 1);
   return 0;
+}
+
+static int udp_ask_open(udp_ask *a, const char *resolver, uint16_t rport, const char *name, int want6) {
+  return udp_ask_open_profile(a, resolver, rport, name, want6, 0);
 }
 
 /* The same question once more, on the same socket and with the same id: an
@@ -1056,6 +1079,30 @@ int doh_reply_usable(const uint8_t *r, int len, uint16_t qtype) {
   uint32_t ttl = 0;
   int pr = dns_parse(r, len, qtype == 28, addrs, DOH_MAX_ADDRS, &n, &ttl);
   return pr == 0 || pr == DNS_NODATA;
+}
+
+/* A bounded, strict test of one DNS profile through the local forwarder.
+ * Unlike the ordinary resolver this never falls back to another provider: a
+ * response is proof that the requested preset itself answered. */
+int doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
+                        struct sockaddr_storage *out, socklen_t *outlen) {
+  if (!g_init) doh_init(NULL, NULL);
+  if (!name || !out || !outlen || profile < 1 || profile > DOH_PROFILE_COUNT || !g_fwd_port) return -1;
+  udp_ask ask;
+  if (udp_ask_open_profile(&ask, g_fwd_ip, (uint16_t)g_fwd_port, name, want6, profile) != 0) return -1;
+  uint8_t addrs[DOH_MAX_ADDRS][16];
+  int n = 0;
+  uint32_t ttl = 0;
+  int rc = udp_ask_wait(&ask, 2600, addrs, &n, &ttl);
+  if (rc == -1) {
+    udp_ask_again(&ask);
+    rc = udp_ask_wait(&ask, 350, addrs, &n, &ttl);
+  }
+  udp_ask_close(&ask);
+  if (rc != 0 || n < 1) return -1;
+  int family = want6 ? AF_INET6 : AF_INET;
+  *outlen = addr_out(family, addrs[0], port, out);
+  return *outlen > 0 ? 0 : -1;
 }
 
 int doh_resolve(const char *name, uint16_t port, int want6,
