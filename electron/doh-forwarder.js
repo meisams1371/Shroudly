@@ -503,7 +503,7 @@ class DohForwarder {
     if (!spec) throw new Error(`Invalid DNS profile ${preset.id}`);
     const resolver = new CustomDns(spec, {
       socksPort: () => this.socksPort,
-      throughEngine: () => preset.kind !== 'udp' && this.socksPort > 0,
+      throughEngine: () => preset.kind !== 'udp' || this.throughEngine,
       bootstrap: async (name) => firstA(await this.resolveRoutes(buildQuery(name, 1))),
     });
     this.profileResolvers.set(profile, resolver);
