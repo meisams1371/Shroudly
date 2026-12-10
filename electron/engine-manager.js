@@ -1171,7 +1171,7 @@ class EngineManager {
     // If it can't start, the engine falls back to public UDP resolvers.
     if ((cfg.useDoh || cfg.autoProbe) && !this.dohPort) {
       try { this.dohPort = await this.doh.start(this.lastDohPort); this.lastDohPort = this.dohPort; }
-      catch (e) { this.dohPort = 0; this.log('warning', `Encrypted DNS unavailable: ${e.message}`); }
+      catch (e) { this.dohPort = 0; this.log('warning', `${cfg.useDoh ? 'Encrypted DNS unavailable' : 'Per-site DNS probing unavailable (local DNS forwarder could not start)'}: ${e.message}`); }
     }
 
     try { await this._prepareUpstream(); }
