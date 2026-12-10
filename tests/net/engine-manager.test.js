@@ -437,7 +437,7 @@ const t = suite('engine-manager');
     const memDns = { learnedDnsProfiles: saved };
     const writes = [], mapped = [];
     const self = Object.create(EngineManager.prototype);
-    self.store = { get: (k) => memDns[k], set: (k, v) => { memDns[k] = v; } };
+    self.store = { get: (k) => memDns[k], set: (k, v) => { memDns[k] = v; }, get store() { return memDns; } };
     self.doh = {
       setHostProfile: (h, p) => mapped.push([h, p]),
       setHostProfiles: (profiles) => {
