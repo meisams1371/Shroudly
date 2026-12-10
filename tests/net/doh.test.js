@@ -101,6 +101,15 @@ const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   await f.resolve(F.buildQuery('notgoogle.com', 1));
   t.ok(selected.join(',') === '3,1,0',
     'only matching hosts use their learned resolver; unrelated hosts use the default route');
+
+  // Private UDP presets are normally direct, but with the user's own server
+  // every DNS query must follow the same server path as the rest of traffic.
+  f.setSocksPort(10800);
+  const privateDns = f.profileResolver(3);
+  t.ok(!privateDns.through(), 'a private UDP DNS profile is direct when no own server is configured');
+  f.setThroughEngine(true);
+  t.ok(privateDns.through()?.type === 'socks5' && privateDns.through()?.port === 10800,
+    'the same private UDP DNS profile uses the engine and the own server when configured');
   f.stop();
 }
 const restS = (r) => Math.max(0, Math.round((r.restUntil - Date.now()) / 1000));
