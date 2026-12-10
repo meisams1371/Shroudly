@@ -169,14 +169,18 @@ int probe_host(const char *host_in, const engine_config *cfg) {
 }
 
 /* A DNS profile is an additional per-site method, not a global DNS mode.
- * It is tested only after the normal TLS/desync ladder has failed. The best
+ * It is tested only after the normal TLS/desync ladder has failed. With an
+ * upstream proxy configured, normal traffic is not a direct socket, so this
+ * direct-socket probe must stay disabled rather than learn a false positive.
+ * The best
  * technique proven on this network is reused with each resolver; if none is
  * known, the unmodified ClientHello is the conservative test. */
 static atomic_int dns_profile_busy = 0;
 
 static int dns_profile_available(const engine_config *cfg) {
   struct sockaddr_in local;
-  return cfg && cfg->auto_probe && !cfg->use_doh && doh_local_addr(&local) == 0;
+  return cfg && cfg->auto_probe && !cfg->use_doh && cfg->upstream_kind == 0
+      && doh_local_addr(&local) == 0;
 }
 
 static int test_strategy_dns_addresses(const char *host, const strategy *st,
