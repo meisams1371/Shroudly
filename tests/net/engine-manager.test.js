@@ -49,7 +49,7 @@ const t = suite('engine-manager');
     t.ok(em._autoDnsProbe('global.example') === false && sent.length === 0,
       'global encrypted DNS enabled: per-site probing is skipped');
     mem.dnsProtection = false;
-    t.ok(em._autoDnsProbe('site.example') === true && sent.join() === 'PROBE-DNS site.example\\n',
+    t.ok(em._autoDnsProbe('site.example') === true && sent.join() === 'PROBE-DNS site.example\n',
       'global DNS off: Auto mode requests a domain-scoped DNS scan');
     em._dnsProbePending.clear();
     Object.assign(em, was);
