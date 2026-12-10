@@ -9,13 +9,14 @@ permissions:
   issues: write
 
 concurrency:
-  group: jules-dispatch-issue-${{ github.event.issue.number || github.run_id }}
+  group: jules-dispatch-pr-${{ github.event.issue.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   dispatch:
     if: >-
-      github.event.issue.pull_request == null &&
+      github.event.issue.pull_request != null &&
+      github.event.issue.number == 2 &&
       github.event.comment.user.login == 'meisams1371' &&
       startsWith(github.event.comment.body, '/continue')
     runs-on: ubuntu-latest
