@@ -72,6 +72,37 @@ function staged(answers, opts = {}) {
   return f;
 }
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+/* Per-site DNS is scoped to a domain boundary, and the private EDNS option
+ * selects one resolver only for that lookup. It must never leak to siblings
+ * or names that merely end with the same letters. */
+{
+  const q = F.buildProfileQuery('www.gemini.google.com', 1, 3);
+  t.ok(F.dnsProfileOption(q) === 3, 'per-site probe query carries its selected DNS profile');
+  const plain = F.stripDnsProfileOption(q);
+  t.ok(F.dnsProfileOption(plain) === 0
+    && F.questionName(plain) === 'www.gemini.google.com',
+    'private profile option is stripped before the DNS provider receives the query');
+
+  const f = new F(() => {});
+  f.setHostProfile('google.com', 1);
+  f.setHostProfile('gemini.google.com', 3);
+  t.ok(f.profileForHost('gemini.google.com') === 3
+    && f.profileForHost('www.gemini.google.com') === 3
+    && f.profileForHost('mail.google.com') === 1
+    && f.profileForHost('notgoogle.com') === 0,
+    'longest matching domain wins; sibling and suffix impostor domains stay untouched');
+
+  const selected = [];
+  f.resolveProfile = async (msg, id) => { selected.push(id); return Buffer.from(msg); };
+  f.resolveRoutes = async (msg) => { selected.push(0); return Buffer.from(msg); };
+  await f.resolve(F.buildQuery('www.gemini.google.com', 1));
+  await f.resolve(F.buildQuery('mail.google.com', 1));
+  await f.resolve(F.buildQuery('notgoogle.com', 1));
+  t.ok(selected.join(',') === '3,1,0',
+    'only matching hosts use their learned resolver; unrelated hosts use the default route');
+  f.stop();
+}
 const restS = (r) => Math.max(0, Math.round((r.restUntil - Date.now()) / 1000));
 
 (async () => {
