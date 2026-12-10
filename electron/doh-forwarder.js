@@ -47,6 +47,8 @@
  * answer goes back.
  */
 
+const DNS_PROFILE_OPT = 65002; // private EDNS option: ask one DNS preset for this lookup
+
 const dgram = require('dgram');
 const http2 = require('http2');
 const net = require('net');
@@ -297,6 +299,104 @@ function questionName(m) {
   return labels.join('.');
 }
 
+function dnsNameEnd(msg, offset) {
+  let p = offset;
+  while (p < msg.length) {
+    const n = msg[p];
+    if (n === 0) return p + 1;
+    if ((n & 0xc0) === 0xc0) return p + 2 <= msg.length ? p + 2 : -1;
+    if ((n & 0xc0) !== 0 || p + 1 + n > msg.length) return -1;
+    p += 1 + n;
+  }
+  return -1;
+}
+
+function questionEnd(msg) {
+  if (!Buffer.isBuffer(msg) || msg.length < 12 || msg.readUInt16BE(4) !== 1) return -1;
+  const end = dnsNameEnd(msg, 12);
+  return end >= 0 && end + 4 <= msg.length ? end + 4 : -1;
+}
+
+/* An internal per-site DNS choice carried only between the C engine and this
+ * local forwarder. It is removed before the query reaches a DNS provider. */
+function dnsProfileOption(msg) {
+  const end = questionEnd(msg);
+  if (end < 0) return 0;
+  const counts = [msg.readUInt16BE(6), msg.readUInt16BE(8), msg.readUInt16BE(10)];
+  let p = end;
+  for (const count of counts) {
+    for (let i = 0; i < count; i++) {
+      const nameEnd = dnsNameEnd(msg, p);
+      if (nameEnd < 0 || nameEnd + 10 > msg.length) return 0;
+      const type = msg.readUInt16BE(nameEnd);
+      const rdlen = msg.readUInt16BE(nameEnd + 8);
+      const rd = nameEnd + 10, stop = rd + rdlen;
+      if (stop > msg.length) return 0;
+      if (type === 41) {
+        for (let o = rd; o + 4 <= stop;) {
+          const code = msg.readUInt16BE(o), len = msg.readUInt16BE(o + 2);
+          if (o + 4 + len > stop) return 0;
+          if (code === DNS_PROFILE_OPT && len === 2) return msg.readUInt16BE(o + 4);
+          o += 4 + len;
+        }
+      }
+      p = stop;
+    }
+  }
+  return 0;
+}
+
+function stripDnsProfileOption(msg) {
+  const end = questionEnd(msg);
+  if (end < 0) return Buffer.from(msg);
+  const counts = [msg.readUInt16BE(6), msg.readUInt16BE(8), msg.readUInt16BE(10)];
+  let p = end;
+  for (const count of counts) {
+    for (let i = 0; i < count; i++) {
+      const nameEnd = dnsNameEnd(msg, p);
+      if (nameEnd < 0 || nameEnd + 10 > msg.length) return Buffer.from(msg);
+      const type = msg.readUInt16BE(nameEnd);
+      const rdlenAt = nameEnd + 8;
+      const rdlen = msg.readUInt16BE(rdlenAt);
+      const rd = nameEnd + 10, stop = rd + rdlen;
+      if (stop > msg.length) return Buffer.from(msg);
+      if (type === 41) {
+        for (let o = rd; o + 4 <= stop;) {
+          const code = msg.readUInt16BE(o), len = msg.readUInt16BE(o + 2);
+          if (o + 4 + len > stop) return Buffer.from(msg);
+          const size = 4 + len;
+          if (code === DNS_PROFILE_OPT) {
+            const out = Buffer.concat([msg.subarray(0, o), msg.subarray(o + size)]);
+            out.writeUInt16BE(rdlen - size, rdlenAt);
+            return out;
+          }
+          o += size;
+        }
+      }
+      p = stop;
+    }
+  }
+  return Buffer.from(msg);
+}
+
+function withDnsProfileOption(msg, profile) {
+  const end = questionEnd(msg);
+  const id = Number(profile);
+  if (end < 0 || !Number.isInteger(id) || id < 1 || id > 65535) throw new Error('Invalid DNS profile query');
+  if (dnsProfileOption(msg)) throw new Error('DNS query already carries a profile');
+  const opt = Buffer.from([
+    0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 6,
+    DNS_PROFILE_OPT >> 8, DNS_PROFILE_OPT & 255, 0, 2, id >> 8, id & 255,
+  ]);
+  const out = Buffer.concat([msg, opt]);
+  out.writeUInt16BE(msg.readUInt16BE(10) + 1, 10);
+  return out;
+}
+
+function buildProfileQuery(name, qtype, profile) {
+  return withDnsProfileOption(buildQuery(name, qtype), profile);
+}
+
 class DohForwarder {
   /* opts.preferredId: the route that worked last time (remembered by the
    *   caller across restarts); opts.onPreferred(id) is told when it changes.
@@ -325,6 +425,9 @@ class DohForwarder {
     this.lastDowngradeWarn = 0;
     this.preferredId = opts.preferredId || null;
     this.custom = null;         // the user's own server (setCustom), else null
+    this.hostProfiles = new Map(); // exact host / subdomain suffix -> learned Iran DNS preset code
+    this.profileResolvers = new Map();
+    this.profileWarnings = new Map();
     // Every question through the engine, so through the user's own server
     // when one is set (setThroughEngine, issue #67), never straight out.
     this.throughEngine = false;
@@ -347,7 +450,70 @@ class DohForwarder {
     this.throughEngine = v;
     for (const r of this.routes) this.dropSession(r);
     if (this.custom) this.custom.drop();
+    for (const resolver of this.profileResolvers.values()) resolver.drop();
     this.cache.clear();
+  }
+
+  setHostProfiles(profiles) {
+    this.hostProfiles.clear();
+    if (!profiles || typeof profiles !== 'object') return;
+    for (const [host, profile] of Object.entries(profiles)) this.setHostProfile(host, profile);
+  }
+
+  setHostProfile(host, profile) {
+    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
+    const { getIranDnsPresetByCode } = require('./iran-dns-presets');
+    const id = Number(profile);
+    if (!getIranDnsPresetByCode(id)) return false;
+    if (this.hostProfiles.get(h) === id) return true;
+    this.hostProfiles.set(h, id);
+    this.cache.clear();
+    return true;
+  }
+
+  clearHostProfile(host) {
+    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const changed = this.hostProfiles.delete(h);
+    if (changed) this.cache.clear();
+    return changed;
+  }
+
+  profileForHost(host) {
+    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    let best = '', id = 0;
+    for (const [domain, profile] of this.hostProfiles) {
+      if ((h === domain || h.endsWith(`.${domain}`)) && domain.length > best.length) {
+        best = domain; id = profile;
+      }
+    }
+    return id;
+  }
+
+  profileResolver(profile) {
+    if (this.profileResolvers.has(profile)) return this.profileResolvers.get(profile);
+    const { getIranDnsPresetByCode } = require('./iran-dns-presets');
+    const { CustomDns, parse, firstA } = require('./custom-dns');
+    const preset = getIranDnsPresetByCode(profile);
+    if (!preset) throw new Error(`Unknown DNS profile ${profile}`);
+    const spec = parse(preset.kind, preset.server);
+    if (!spec) throw new Error(`Invalid DNS profile ${preset.id}`);
+    const resolver = new CustomDns(spec, {
+      socksPort: () => this.socksPort,
+      throughEngine: () => this.throughEngine,
+      bootstrap: async (name) => firstA(await this.resolveRoutes(buildQuery(name, 1))),
+    });
+    this.profileResolvers.set(profile, resolver);
+    return resolver;
+  }
+
+  async resolveProfile(dnsMsg, profile) {
+    const resolver = this.profileResolver(Number(profile));
+    const query = stripDnsProfileOption(dnsMsg);
+    const answer = await resolver.query(query);
+    if (!Buffer.isBuffer(answer) || answer.length < 12 || questionKey(answer) !== questionKey(query)
+        || !(answer[2] & 0x80)) throw new Error('DNS profile returned an invalid answer');
+    return answer;
   }
 
   /* A DNS server of the user's own (custom-dns.js; null: the built-in
@@ -563,8 +729,25 @@ class DohForwarder {
     r.restUntil = now + Math.min(cap, REST_BASE_MS * 2 ** (r.fails - 1));
   }
 
-  /* Race the routes in waves. The first valid answer wins. */
-  resolve(dnsMsg) {
+  /* A learned host profile takes precedence for this name only. If it is
+   * temporarily unavailable, fall back to the normal encrypted-DNS routes;
+   * a user's explicitly strict custom DNS remains authoritative. */
+  async resolve(dnsMsg) {
+    const host = questionName(dnsMsg).toLowerCase().replace(/\\.$/, '');
+    const profile = this.profileForHost(host);
+    if (profile && !(this.custom && this.custom.strict)) {
+      try {
+        const answer = await this.resolveProfile(dnsMsg, profile);
+        this.profileWarnings.delete(host);
+        return answer;
+      } catch (e) {
+        const last = this.profileWarnings.get(host) || 0;
+        if (Date.now() - last > 10 * 60 * 1000) {
+          this.profileWarnings.set(host, Date.now());
+          this.log('warning', `${host}: learned DNS preset ${profile} did not answer; using the normal encrypted-DNS routes for now`);
+        }
+      }
+    }
     const c = this.custom;
     if (c && c.strict) {
       return c.query(dnsMsg).then((a) => { this.customAnswered(c); return a; }, (e) => {
@@ -734,7 +917,8 @@ class DohForwarder {
       sock.on('error', (e) => { this.log('warning', `DoH forwarder: ${e.message}`); });
       sock.on('message', (msg, rinfo) => {
         if (msg.length < 12 || msg.length > 4096) return; // not a sane DNS query
-        const key = questionKey(msg);
+        const profileId = dnsProfileOption(msg);
+        const key = profileId ? null : questionKey(msg); // probe queries must never enter the shared answer cache
         if (key) {
           const hit = this.cacheGet(key, msg);
           if (hit) { try { sock.send(hit, rinfo.port, rinfo.address); } catch {} return; }
@@ -749,7 +933,7 @@ class DohForwarder {
         let told = false;
         const noRoute = () => { if (!told) { told = true; send(noRouteReply(msg)); } };
         if (this.noRoute && !(this.custom && this.custom.strict)) noRoute();
-        this.resolve(msg)
+        (profileId ? this.resolveProfile(msg, profileId) : this.resolve(msg))
           .then((answer) => {
             if (key) this.cachePut(key, answer);
             this.failures = 0;
@@ -759,6 +943,9 @@ class DohForwarder {
             send(answer);
           })
           .catch(() => {
+            // A probe asks one DNS preset strictly: failure must not fall back
+            // to the default resolver, or the probe would learn a false winner.
+            if (profileId) { send(failReply(msg)); return; }
             // Only the user's server, and it did not answer: "server
             // failure" goes back, so the engine stops waiting for it (it
             // falls through to nothing else) and the app asking hears at once.
@@ -814,6 +1001,7 @@ class DohForwarder {
   networkChanged() {
     for (const r of this.routes) this.dropSession(r);
     if (this.custom) this.custom.drop();
+    for (const resolver of this.profileResolvers.values()) resolver.drop();
     this.clearRests();
   }
 
@@ -844,6 +1032,7 @@ class DohForwarder {
     this.cache.clear();
     for (const r of this.routes) this.dropSession(r);
     if (this.custom) this.custom.drop();
+    for (const resolver of this.profileResolvers.values()) resolver.drop();
     this.socksPort = 0;
     if (this.sock) { try { this.sock.close(); } catch {} this.sock = null; }
   }
@@ -876,3 +1065,8 @@ module.exports.socksConnect = socksConnect;
 module.exports.certCoversIp = certCoversIp;
 module.exports.googleName = googleName;
 module.exports.questionName = questionName;
+module.exports.DNS_PROFILE_OPT = DNS_PROFILE_OPT;
+module.exports.dnsProfileOption = dnsProfileOption;
+module.exports.stripDnsProfileOption = stripDnsProfileOption;
+module.exports.withDnsProfileOption = withDnsProfileOption;
+module.exports.buildProfileQuery = buildProfileQuery;
