@@ -53,9 +53,25 @@ function buildZig(zig, key) {
   const rc = t.zig.includes('windows') ? versionRcFile(t.bin) : null;
   const args = [...parts.slice(1), 'cc', '-target', t.zig, '-std=c11', '-O2', '-DSHROUDLY_RAW',
     ...t.feat, '-o', out, ...sources, ...(rc ? [rc.file] : []), ...t.libs];
-  try { execFileSync(parts[0], args, { stdio: 'inherit' }); console.log(`[core-adv] built ${key} -> ${out}`); }
-  catch (e) { console.error(`[core-adv] ${key} failed: ${e.message}`); }
+  try {
+    execFileSync(parts[0], args, { stdio: 'inherit' });
+    if (t.zig.includes('windows')) assertNoWinPthreadRuntime(out);
+    console.log(`[core-adv] built ${key} -> ${out}`);
+  } catch (e) {
+    console.error(`[core-adv] ${key} failed: ${e.message}`);
+    throw e;
+  }
   finally { if (rc) rc.remove(); }
+}
+
+function assertNoWinPthreadRuntime(out) {
+  // Windows uses CreateThread and CRITICAL_SECTION in platform.c. Passing
+  // -pthread on a Windows build is unnecessary and can add a runtime import
+  // for libwinpthread-1.dll, which is not part of Windows.
+  const image = fs.readFileSync(out);
+  if (image.includes(Buffer.from('libwinpthread-1.dll', 'ascii'))) {
+    throw new Error(`${path.basename(out)} imports libwinpthread-1.dll; refusing to ship a binary with this missing runtime dependency`);
+  }
 }
 
 function buildNative() {
@@ -66,7 +82,12 @@ function buildNative() {
   const out = path.join(outDir, t.bin);
   const cc = process.env.CC || 'cc';
   try {
-    execFileSync(cc, ['-std=c11', '-O2', '-pthread', '-DSHROUDLY_RAW', ...t.feat, '-o', out, ...sources, ...t.libs], { stdio: 'inherit' });
+    // POSIX builds use pthreads; Windows uses native Win32 threads and
+    // critical sections, so do not pass -pthread (it pulls in a DLL that
+    // Windows does not provide).
+    const threadFlags = process.platform === 'win32' ? [] : ['-pthread'];
+    execFileSync(cc, ['-std=c11', '-O2', ...threadFlags, '-DSHROUDLY_RAW', ...t.feat, '-o', out, ...sources, ...t.libs], { stdio: 'inherit' });
+    if (process.platform === 'win32') assertNoWinPthreadRuntime(out);
     console.log(`[core-adv] built ${out}`);
   } catch (e) {
     const zig = zigPath();
