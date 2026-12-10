@@ -30,6 +30,13 @@ const t = suite('engine-manager');
   const em = new EngineManager(store, { addLog: (l, m) => logs.push(`${l}: ${m}`), onAdvice: (a) => advices.push(JSON.parse(JSON.stringify(a))) });
   em.proxy = { apply: async () => {}, restore: async () => {}, cleanupSync() {} };
 
+  // Global DNS stays opt-in: absent setting means system DNS for ordinary
+  // sites, while explicit true still enables the user's global preference.
+  t.ok(em._settings().useDoh === true, 'explicit global DNS preference is honored');
+  delete mem.dnsProtection;
+  t.ok(em._settings().useDoh === false, 'global DNS is off by default so Auto-probe can learn only affected domains');
+  mem.dnsProtection = true;
+
   // Programs carried by Shroudly wait while the engine is on its way, never
   // while it is being stopped.
   t.ok(em.coming === false, 'nothing coming at rest');
