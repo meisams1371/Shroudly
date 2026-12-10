@@ -438,7 +438,13 @@ const t = suite('engine-manager');
     const writes = [], mapped = [];
     const self = Object.create(EngineManager.prototype);
     self.store = { get: (k) => memDns[k], set: (k, v) => { memDns[k] = v; } };
-    self.doh = { setHostProfile: (h, p) => mapped.push([h, p]) };
+    self.doh = {
+      setHostProfile: (h, p) => mapped.push([h, p]),
+      setHostProfiles: (profiles) => {
+        mapped.length = 0;
+        for (const [h, p] of Object.entries(profiles || {})) mapped.push([h, p]);
+      },
+    };
     self.proc = { stdin: { writable: true, write: (s) => writes.push(s) } };
     self.log = () => {};
     self._restoreDnsProfiles();
@@ -453,6 +459,15 @@ const t = suite('engine-manager');
     t.ok(self._rememberDnsProfile('api.gemini.google.com', 5) === true
       && memDns.learnedDnsProfiles['api.gemini.google.com'].p === 5,
       'a successful probe stores a resolver for that exact hostname');
+
+    // An explicit global DNS preference must override learned site profiles,
+    // but must not erase them: turning the global option off can restore them.
+    memDns.dnsProtection = true;
+    writes.length = 0;
+    self._restoreDnsProfiles();
+    t.ok(mapped.length === 0 && writes.length === 0
+      && !!memDns.learnedDnsProfiles['gemini.google.com'],
+      'global encrypted DNS leaves saved per-site profiles persisted but inactive');
   }
   em._setAdvice({ dnsDown: true }); em._setAdvice({ dnsDown: true });
   t.ok(advices.filter((a) => a.dnsDown).length === 1, 'the window is only told when something changes');
