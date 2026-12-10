@@ -796,6 +796,48 @@ static mutex_t   g_hs_mx;
  * looks for what another name of its site found only when it has. */
 static _Atomic unsigned g_hs_gen = 0;
 
+/* DNS choices are independent of packet techniques and are restored by the
+ * app on every engine start. The same lock protects both small per-host maps. */
+#define DNS_PROFILE_HOST_MAX 100
+static struct { char host[256]; int profile; uint64_t t; } g_dns_profiles[DNS_PROFILE_HOST_MAX];
+
+static int dns_profile_host_valid(char *out, const char *host) {
+  if (!out || !host) return 0;
+  size_t n = strlen(host);
+  if (!n || n > 253) return 0;
+  if (host[n - 1] == '.') n--;
+  if (!n || host[0] == '.' || host[n - 1] == '.') return 0;
+  int numeric = 1;
+  for (size_t i = 0; i < n; i++) {
+    unsigned char ch = (unsigned char)host[i];
+    if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.')) return 0;
+    if (ch != '.' && !(ch >= '0' && ch <= '9')) numeric = 0;
+    if (ch == '.' && i + 1 < n && host[i + 1] == '.') return 0;
+    out[i] = (char)tolower(ch);
+  }
+  if (numeric) return 0; /* a DNS profile is for a name, not an IP literal */
+  out[n] = 0;
+  return 1;
+}
+
+static int dns_profile_domain_match(const char *host, const char *domain) {
+  size_t hn = strlen(host), dn = strlen(domain);
+  if (hn < dn) return 0;
+  size_t off = hn - dn;
+  if (off && host[off - 1] != '.') return 0;
+  for (size_t i = 0; i < dn; i++)
+    if (tolower((unsigned char)host[off + i]) != (unsigned char)domain[i]) return 0;
+  return 1;
+}
+
+static void dns_profiles_clear(void) {
+  mutex_lock(&g_hs_mx);
+  memset(g_dns_profiles, 0, sizeof(g_dns_profiles));
+  mutex_unlock(&g_hs_mx);
+}
+
+
 /* Per host, the technique a silent ladder did not get to (see below). Long
  * enough to live through a browser's retries; short enough that a lifted
  * block, or another network, gets its untouched attempt back soon. */
@@ -990,6 +1032,46 @@ static void net_forget(void) {
 /* The app says the network changed (NET-CHANGED). */
 void engine_network_changed(void) { net_forget(); }
 int engine_best_strategy(void) { return net_best(); }
+
+int engine_dns_profile_set(const char *host, int profile) {
+  char h[256];
+  if (profile < 1 || profile > DOH_PROFILE_COUNT || !dns_profile_host_valid(h, host)) return -1;
+  mutex_lock(&g_hs_mx);
+  int slot = -1, oldest = 0;
+  uint64_t oldest_t = UINT64_MAX;
+  for (int i = 0; i < DNS_PROFILE_HOST_MAX; i++) {
+    if (g_dns_profiles[i].host[0] && strcmp(g_dns_profiles[i].host, h) == 0) {
+      slot = i;
+      break;
+    }
+    if (!g_dns_profiles[i].host[0]) { if (slot < 0) slot = i; }
+    else if (g_dns_profiles[i].t < oldest_t) { oldest_t = g_dns_profiles[i].t; oldest = i; }
+  }
+  if (slot < 0) slot = oldest;
+  snprintf(g_dns_profiles[slot].host, sizeof(g_dns_profiles[slot].host), "%s", h);
+  g_dns_profiles[slot].profile = profile;
+  g_dns_profiles[slot].t = now_ms();
+  mutex_unlock(&g_hs_mx);
+  return 0;
+}
+
+int engine_dns_profile_for_host(const char *host) {
+  char h[256];
+  if (!dns_profile_host_valid(h, host)) return 0;
+  int profile = 0;
+  size_t best = 0;
+  mutex_lock(&g_hs_mx);
+  for (int i = 0; i < DNS_PROFILE_HOST_MAX; i++) {
+    size_t n = strlen(g_dns_profiles[i].host);
+    if (n > best && g_dns_profiles[i].profile > 0
+        && dns_profile_domain_match(h, g_dns_profiles[i].host)) {
+      best = n;
+      profile = g_dns_profiles[i].profile;
+    }
+  }
+  mutex_unlock(&g_hs_mx);
+  return profile;
+}
 
 /* Advanced mode beside the engine (engine_set_advanced). */
 static atomic_int g_advanced;
@@ -7032,6 +7114,7 @@ int engine_start(const engine_config *cfg) {
   atomic_store(&g_stats.fallback, 0);
   atomic_store(&g_stats.udp_in, 0);
   doh_init(cfg->doh_host, cfg->doh_ip);
+  dns_profiles_clear();
   engine_forget();
 
   struct sockaddr_in addr;
