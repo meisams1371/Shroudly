@@ -143,7 +143,7 @@ jobs:
             }
 
             const session = await createResponse.json();
-            const sessionUrl = session.url || (session.id ? `https://jules.google/session/${session.id}` : '');
+            const sessionUrl = session.url || '';
             await comment([
               'Jules وظیفه را پذیرفت.',
               '',
