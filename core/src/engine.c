@@ -3446,6 +3446,12 @@ static int udp_resolve(const char *host, uint16_t port, struct sockaddr_storage 
     if (doh_resolve(host, port, pref6, out, ol) == 0) return 0;
     return g_cfg.ipv4_only ? -1 : doh_resolve(host, port, !pref6, out, ol);
   }
+  int profile = engine_dns_profile_for_host(host);
+  if (profile > 0) {
+    if (doh_resolve_profile(host, port, pref6, profile, out, ol) == 0) return 0;
+    if (!g_cfg.ipv4_only && doh_resolve_profile(host, port, !pref6, profile, out, ol) == 0) return 0;
+    /* A selected resolver can go away; do not strand unrelated traffic. */
+  }
   struct addrinfo hints, *res = NULL;
   memset(&hints, 0, sizeof(hints));
   hints.ai_family = g_cfg.ipv4_only ? AF_INET : AF_UNSPEC; hints.ai_socktype = SOCK_DGRAM;
