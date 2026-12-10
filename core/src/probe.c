@@ -168,66 +168,117 @@ int probe_host(const char *host_in, const engine_config *cfg) {
   return -1;
 }
 
-/* A DNS profile is an additional per-site method, not a new global DNS mode.
- * This probe runs only after the normal TLS/desync ladder failed. The current
- * network's proven technique is reused with each resolver; when none is known,
- * the unmodified ClientHello is the conservative test. */
-static sock_t dial_probe_profile(const char *host, int profile, int *fam) {
-  struct sockaddr_storage sa; socklen_t sl;
-  if (doh_resolve_profile(host, 443, 0, profile, &sa, &sl) != 0) return SOCK_INVALID;
-  sock_t s = socket(sa.ss_family, SOCK_STREAM, IPPROTO_TCP);
-  if (s == SOCK_INVALID) return s;
-  if (sock_connect_timeout(s, (struct sockaddr *)&sa, (int)sl, 1800) != 0) {
-    sock_close(s);
-    return SOCK_INVALID;
-  }
-  sock_set_nodelay(s, 1);
-  if (fam) *fam = sa.ss_family;
-  return s;
-}
+/* A DNS profile is an additional per-site method, not a global DNS mode.
+ * It is tested only after the normal TLS/desync ladder has failed. The best
+ * technique proven on this network is reused with each resolver; if none is
+ * known, the unmodified ClientHello is the conservative test. */
+static atomic_int dns_profile_busy = 0;
 
-static int test_strategy_dns_profile(const char *host, const strategy *st, int profile) {
-  int fam = 0;
-  sock_t s = dial_probe_profile(host, profile, &fam);
-  if (s == SOCK_INVALID) return 0;
+static int test_strategy_dns_profile(const char *host, const strategy *st, int profile,
+                                     uint64_t deadline) {
+  struct sockaddr_storage addrs[DOH_MAX_ADDRS];
+  socklen_t lens[DOH_MAX_ADDRS];
+  int count = doh_resolve_profile_all(host, 443, 0, profile, addrs, lens, DOH_MAX_ADDRS);
+  if (count < 1) return 0;
+
   uint8_t ch[512];
   int chlen = build_clienthello(ch, host);
-  if (chlen < 0) { sock_close(s); return 0; }
-  proto_info pi; proto_inspect(ch, (size_t)chlen, &pi);
-  if (st) desync_send_first(s, fam, ch, chlen, (int)sizeof(ch), &pi, st, NULL);
-  else sock_send_all(s, ch, (size_t)chlen, 0);
-  int ok = 0;
-  if (sock_wait_readable(s, 2200) == 1) {
-    uint8_t r[16];
-    int n = recv(s, (char *)r, sizeof(r), 0);
-    if (n >= 1 && (r[0] == 0x16 || r[0] == 0x15)) ok = 1;
+  if (chlen < 0) return 0;
+  proto_info pi;
+  proto_inspect(ch, (size_t)chlen, &pi);
+
+  for (int i = 0; i < count; i++) {
+    if (!engine_is_running() || now_ms() >= deadline) break;
+    sock_t s = socket(addrs[i].ss_family, SOCK_STREAM, IPPROTO_TCP);
+    if (s == SOCK_INVALID) continue;
+    if (sock_connect_timeout(s, (struct sockaddr *)&addrs[i], (int)lens[i], 1800) != 0) {
+      sock_close(s);
+      continue;
+    }
+    sock_set_nodelay(s, 1);
+    if (st) desync_send_first(s, addrs[i].ss_family, ch, chlen, (int)sizeof(ch), &pi, st, NULL);
+    else sock_send_all(s, ch, (size_t)chlen, 0);
+    int ok = 0;
+    if (sock_wait_readable(s, 1800) == 1) {
+      uint8_t r[16];
+      int n = recv(s, (char *)r, sizeof(r), 0);
+      if (n >= 1 && (r[0] == 0x16 || r[0] == 0x15)) ok = 1;
+    }
+    sock_close(s);
+    if (ok) return 1;
   }
-  sock_close(s);
-  return ok;
+  return 0;
+}
+
+static void probe_dns_profiles_run(const char *host_in, const engine_config *cfg) {
+  char hbuf[256];
+  json_host(hbuf, sizeof(hbuf), host_in);
+  if (!engine_is_running()) return;
+  if (!cfg || !cfg->use_doh) {
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"encrypted_dns_off\\"}\\n", hbuf);
+    return;
+  }
+  int best = engine_best_strategy();
+  const strategy *st = best >= 0 ? strategy_preset(best) : NULL;
+  /* Private Iranian resolvers first (fast when the ISP routes them), then
+   * public alternatives. IDs match electron/iran-dns-presets.js. */
+  static const int order[DOH_PROFILE_COUNT] = { 3, 4, 5, 1, 2, 6 };
+  uint64_t deadline = now_ms() + 30000;
+  for (int i = 0; i < DOH_PROFILE_COUNT; i++) {
+    if (!engine_is_running() || now_ms() >= deadline) return;
+    int profile = order[i];
+    if (test_strategy_dns_profile(host_in, st, profile, deadline)) {
+      if (!engine_is_running()) return;
+      engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":true,\\"profile\\":%d,\\"strategy\\":\\"%s\\"}\\n",
+                    hbuf, profile, st ? st->name : "none");
+      if (best >= 0) engine_learn(host_in, best);
+      return;
+    }
+  }
+  if (engine_is_running())
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false}\\n", hbuf);
+}
+
+/* Auto-probing must not occupy the engine's command loop: STOP, STATS and
+ * other site probes remain responsive while a resolver is being tested. */
+typedef struct {
+  char host[256];
+  engine_config cfg;
+} dns_profile_job;
+
+static void *dns_profile_worker(void *arg) {
+  dns_profile_job *job = (dns_profile_job *)arg;
+  if (job) {
+    probe_dns_profiles_run(job->host, &job->cfg);
+    free(job);
+  }
+  atomic_store(&dns_profile_busy, 0);
+  return NULL;
 }
 
 void probe_dns_profiles(const char *host_in, const engine_config *cfg) {
   char hbuf[256];
   json_host(hbuf, sizeof(hbuf), host_in);
   if (!cfg || !cfg->use_doh) {
-    engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false,\"reason\":\"encrypted_dns_off\"}\n", hbuf);
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"encrypted_dns_off\\"}\\n", hbuf);
     return;
   }
-  int best = engine_best_strategy();
-  const strategy *st = best >= 0 ? strategy_preset(best) : NULL;
-  /* Private Iranian resolvers first (fast when the ISP routes them), then
-   * public alternatives. Numeric codes match electron/iran-dns-presets.js. */
-  static const int order[DOH_PROFILE_COUNT] = { 3, 4, 5, 1, 2, 6 };
-  uint64_t deadline = now_ms() + 30000;
-  for (int i = 0; i < DOH_PROFILE_COUNT; i++) {
-    if (now_ms() >= deadline) break;
-    int profile = order[i];
-    if (test_strategy_dns_profile(host_in, st, profile)) {
-      engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":true,\"profile\":%d,\"strategy\":\"%s\"}\n",
-                    hbuf, profile, st ? st->name : "none");
-      if (best >= 0) engine_learn(host_in, best);
-      return;
-    }
+  int expected = 0;
+  if (!atomic_compare_exchange_strong(&dns_profile_busy, &expected, 1)) {
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"busy\\"}\\n", hbuf);
+    return;
   }
-  engine_printf("{\"type\":\"dns_profile\",\"host\":\"%s\",\"ok\":false}\n", hbuf);
+  dns_profile_job *job = (dns_profile_job *)calloc(1, sizeof(*job));
+  if (!job) {
+    atomic_store(&dns_profile_busy, 0);
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"memory\\"}\\n", hbuf);
+    return;
+  }
+  snprintf(job->host, sizeof(job->host), "%s", hbuf);
+  job->cfg = *cfg;
+  if (thread_spawn(dns_profile_worker, job, 0) != 0) {
+    free(job);
+    atomic_store(&dns_profile_busy, 0);
+    engine_printf("{\\"type\\":\\"dns_profile\\",\\"host\\":\\"%s\\",\\"ok\\":false,\\"reason\\":\\"thread\\"}\\n", hbuf);
+  }
 }
