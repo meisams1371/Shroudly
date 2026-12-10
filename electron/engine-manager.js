@@ -1381,11 +1381,14 @@ class EngineManager {
 
     if (d.forgedDns.length) {
       const names = d.forgedDns.map((h) => h.host).join(', ');
-      if (!this._settings().useDoh) {
+      const dnsSettings = this._settings();
+      if (!dnsSettings.useDoh) {
         // A forged system answer is a reason to learn a resolver for the
         // affected site, not to turn global DNS on for every destination.
-        // Auto-probe tests a DNS preset only after ordinary techniques fail.
-        this.log('warning', `Your DNS is being tampered with (${names}). Global encrypted DNS remains off; Auto mode will test DNS presets only for sites that need them.`);
+        const nextStep = dnsSettings.autoProbe
+          ? 'Auto mode will test DNS presets only for sites that need them'
+          : 'Auto mode is off, so no per-site DNS scan will run';
+        this.log('warning', `Your DNS is being tampered with (${names}). Global encrypted DNS remains off; ${nextStep}.`);
       } else {
         this.log('info', `Your provider's DNS returns forged answers for ${names}; Shroudly's encrypted DNS is handling it.`);
       }
