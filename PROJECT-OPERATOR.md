@@ -36,7 +36,7 @@ Allowed target repositories are intentionally restricted in the workflow:
 Extend this allowlist only after reviewing a repository's access and instructions.
 
 ## Safety and verification
-- The workflow only accepts comments authored by `meisamganbary` on PR #2.
+- The workflow only accepts comments authored by `meisams1371` on PR #2.
 - It does not check out or execute code from comments.
 - The Jules API key is read from GitHub Actions Secrets and is never printed.
 - Jules is instructed to make isolated changes and open PRs, never merge or deploy.
