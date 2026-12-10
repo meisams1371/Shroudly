@@ -1353,8 +1353,8 @@ export default function SettingsPanel({ active = false }) {
           </div>
 
           <div className="divide-y" style={{ borderColor: 'var(--line)' }}>
-            <Toggle label={t('dnsProtection')} desc={t('dnsProtectionDesc')} checked={settings.dnsProtection !== false} onChange={(v) => save('dnsProtection', v)} />
-            {settings.dnsProtection !== false && (
+            <Toggle label={t('dnsProtection')} desc={t('dnsProtectionDesc')} checked={settings.dnsProtection === true} onChange={(v) => save('dnsProtection', v)} />
+            {settings.dnsProtection === true && (
               <DnsServer value={settings.customDns} onSave={(v) => save('customDns', v)} />
             )}
             <Toggle label={t('preferIpv6')}
