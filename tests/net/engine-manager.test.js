@@ -404,6 +404,27 @@ const t = suite('engine-manager');
     delete mem.learnedRawTechniques;
   }
 
+  // Per-site DNS is independent from the global encrypted-DNS toggle and
+  // survives a full app restart in both the forwarder and native engine.
+  {
+    const saved = { 'gemini.google.com': { p: 3, t: Date.now() - 1000 }, 'youtube.com': { p: 4, t: Date.now() - 1000 } };
+    const memDns = { learnedDnsProfiles: saved };
+    const writes = [], mapped = [];
+    const self = Object.create(EngineManager.prototype);
+    self.store = { get: (k) => memDns[k], set: (k, v) => { memDns[k] = v; } };
+    self.doh = { setHostProfile: (h, p) => mapped.push([h, p]) };
+    self.proc = { stdin: { writable: true, write: (s) => writes.push(s) } };
+    self.log = () => {};
+    self._restoreDnsProfiles();
+    t.ok(mapped.length === 2 && mapped.some(([h, p]) => h === 'gemini.google.com' && p === 3)
+      && mapped.some(([h, p]) => h === 'youtube.com' && p === 4),
+      'saved per-site DNS mappings are restored into the local forwarder');
+    t.ok(writes.join('') === 'DNS-PROFILE gemini.google.com 3\\nDNS-PROFILE youtube.com 4\\nDNS-CLEAR\\n',
+      'saved per-site DNS mappings are restored into the native engine and its cache is cleared');
+    t.ok(self._rememberDnsProfile('api.gemini.google.com', 5) === true
+      && memDns.learnedDnsProfiles['api.gemini.google.com'].p === 5,
+      'a successful probe stores a resolver for that exact hostname');
+  }
   em._setAdvice({ dnsDown: true }); em._setAdvice({ dnsDown: true });
   t.ok(advices.filter((a) => a.dnsDown).length === 1, 'the window is only told when something changes');
 
