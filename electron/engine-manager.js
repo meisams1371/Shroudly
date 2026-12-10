@@ -944,7 +944,8 @@ class EngineManager {
   }
 
   _rememberDnsProfile(host, profile, t = Date.now()) {
-    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const raw = String(host || '').trim().toLowerCase();
+    const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
     const id = Number(profile);
     const preset = getIranDnsPresetByCode(id);
     if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..') || !preset) return false;
@@ -966,7 +967,8 @@ class EngineManager {
   }
 
   _autoDnsProbe(host) {
-    const h = String(host || '').trim().toLowerCase().replace(/\\.$/, '');
+    const raw = String(host || '').trim().toLowerCase();
+    const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
     if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
     const cfg = this._settings();
     if (!this.active || !this.proc || !this.proc.stdin || !this.proc.stdin.writable
@@ -1534,18 +1536,8 @@ class EngineManager {
           }
           break;
         }
-        // A site that defeated every technique while encrypted DNS was switched
-        // off: the most likely cause is the DNS answer itself, which none of
-        // the techniques can fix. Turn it back on and retry rather than leave
-        // the user staring at a page that will never load. Once per session.
-        if (!upNow && this.store.get('dnsProtection') === false && !this._dnsReenabledForBlock) {
-          this._dnsReenabledForBlock = true;
-          this.store.set('dnsProtection', true);
-          this.log('warning', `${msg.host} could not be opened with encrypted DNS switched off. It has been switched back on.`);
-          if (typeof this.onDnsAutoEnabled === 'function') this.onDnsAutoEnabled(msg.host);
-          setTimeout(() => { if (this.active) this.restart().catch(() => {}); }, 300);
-          break;
-        }
+        // A failed site never turns global DNS protection on by itself.
+        // DNS profile learning below is scoped to this host only.
         if (!this.blockedHosts.has(msg.host)) {
           if (this.blockedHosts.size > 400) this.blockedHosts.clear();
           this.blockedHosts.add(msg.host);
