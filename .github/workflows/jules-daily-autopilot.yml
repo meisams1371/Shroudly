@@ -2,7 +2,7 @@ name: Jules daily autonomous maintenance
 
 on:
   schedule:
-    - cron: '0 8 * * *'
+    - cron: '0 2,8,14,20 * * *'
 
 permissions:
   contents: read
