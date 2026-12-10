@@ -37,6 +37,25 @@ const t = suite('engine-manager');
   t.ok(em._settings().useDoh === false, 'global DNS is off by default so Auto-probe can learn only affected domains');
   mem.dnsProtection = true;
 
+  // An explicit global DNS choice supersedes the per-site scan: do not
+  // announce or store a profile that the engine would not use.
+  {
+    const was = { active: em.active, proc: em.proc, dohPort: em.dohPort };
+    const sent = [];
+    em.active = true;
+    em.proc = { stdin: { writable: true, write: (line) => sent.push(line) } };
+    em.dohPort = 53001;
+    em._dnsProbePending.clear();
+    t.ok(em._autoDnsProbe('global.example') === false && sent.length === 0,
+      'global encrypted DNS enabled: per-site probing is skipped');
+    mem.dnsProtection = false;
+    t.ok(em._autoDnsProbe('site.example') === true && sent.join() === 'PROBE-DNS site.example\\n',
+      'global DNS off: Auto mode requests a domain-scoped DNS scan');
+    em._dnsProbePending.clear();
+    Object.assign(em, was);
+    mem.dnsProtection = true;
+  }
+
   // Programs carried by Shroudly wait while the engine is on its way, never
   // while it is being stopped.
   t.ok(em.coming === false, 'nothing coming at rest');
