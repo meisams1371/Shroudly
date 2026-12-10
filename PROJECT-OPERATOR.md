@@ -33,13 +33,10 @@ Inspect the next priority from the roadmap, fix the highest-impact defect, add a
 /resume
 ```
 
-Allowed target repositories are intentionally restricted in the dispatcher:
+The dispatcher is intentionally restricted to the single pilot repository:
 - `meisams1371/Shroudly`
-- `meisams1371/Hamnava-Ai`
-- `meisams1371/Zivard-AI-Platform`
-- `meisams1371/domain-hunter-intelligence`
 
-The first daily task is restricted to Shroudly as a controlled pilot. Add other projects only after they have repository-specific `AGENTS.md` instructions and their Jules source access is verified.
+Other projects (Hamnava-Ai, Zivard-AI-Platform, and domain-hunter-intelligence) will be onboarded after each repository has been inspected, given its own `AGENTS.md` safety and engineering rules, and connected as a verified Jules source.
 
 ## Safety and verification
 - The command workflow accepts comments authored by `meisams1371` on PR #2 only.
