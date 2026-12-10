@@ -986,7 +986,7 @@ class EngineManager {
     if (!/^[a-z0-9.-]{1,253}$/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
     const cfg = this._settings();
     if (!this.active || !this.proc || !this.proc.stdin || !this.proc.stdin.writable
-        || !this.dohPort || !cfg.autoProbe || this.advice.offline) return false;
+        || !this.dohPort || !cfg.autoProbe || cfg.useDoh || this.advice.offline) return false;
     if (this.doh.profileForHost(h) || this._dnsProbePending.has(h)) return false;
     const now = Date.now();
     if (now - (this._dnsProbeAt.get(h) || 0) < DNS_PROBE_COOLDOWN_MS) return false;
