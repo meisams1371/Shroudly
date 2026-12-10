@@ -277,7 +277,7 @@ const t = suite('engine-manager');
     ae2._command = (c) => { sent.push(c); return true; };
     ae2.active = false;
     t.ok(ae2.setAdvanced(true) === false && sent.length === 0, 'Advanced mode on with no engine: kept, nothing sent');
-    ae2._restoreTechniques = () => {}; ae2._applyBlocks = () => {}; ae2._applyTorSites = () => {}; ae2.doh = { setSocksPort: () => {}, summary: () => '', usingCustom: () => false };
+    ae2._restoreTechniques = () => {}; ae2._applyBlocks = () => {}; ae2._applyTorSites = () => {}; ae2.doh = { setHostProfiles: () => {}, setSocksPort: () => {}, summary: () => '', usingCustom: () => false };
     try { ae2._onLine(JSON.stringify({ type: 'ready', port: 1, techniques: 24 })); } catch {}
     t.ok(sent.includes('ADVANCED 1'), `a new engine is told Advanced mode is on (${sent.join(',')})`);
     ae2.active = true; sent.length = 0;
