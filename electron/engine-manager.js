@@ -943,6 +943,17 @@ class EngineManager {
     return Object.fromEntries(valid.map(([host, value]) => [host, value.p]));
   }
 
+
+  _restoreDnsProfiles(now = Date.now()) {
+    const profiles = this._learnedDnsProfiles(now);
+    const entries = Object.entries(profiles);
+    if (!entries.length || !this.proc || !this.proc.stdin || !this.proc.stdin.writable) return;
+    try {
+      this.proc.stdin.write(entries.map(([host, profile]) => `DNS-PROFILE ${host} ${profile}\n`).join('') + 'DNS-CLEAR\n');
+      this.log('info', `DNS profiles remembered for ${entries.length} sites restored`);
+    } catch {}
+  }
+
   _rememberDnsProfile(host, profile, t = Date.now()) {
     const raw = String(host || '').trim().toLowerCase();
     const h = raw.endsWith('.') ? raw.slice(0, -1) : raw;
@@ -960,7 +971,7 @@ class EngineManager {
     // The core keeps address answers too. Invalidate them once so its very
     // next connection uses this host's newly learned resolver.
     if (this.proc && this.proc.stdin && this.proc.stdin.writable) {
-      try { this.proc.stdin.write('DNS-CLEAR\n'); } catch {}
+      try { this.proc.stdin.write(`DNS-PROFILE ${h} ${id}\nDNS-CLEAR\n`); } catch {}
     }
     this.log('success', `${h}: DNS preset learned — ${preset.label}; only this domain and its subdomains use it`);
     return true;
@@ -1414,6 +1425,7 @@ class EngineManager {
         this.techniques = Number(msg.techniques) || 0;
         this.log('success', `Engine listening on 127.0.0.1:${msg.port}`);
         this._restoreTechniques();
+        this._restoreDnsProfiles();
         // The names the user blocked in the Connections list (issue #74).
         this._applyBlocks();
         this._applyTorSites();
