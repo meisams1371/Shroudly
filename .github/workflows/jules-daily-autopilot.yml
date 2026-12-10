@@ -1,0 +1,145 @@
+name: Jules daily autonomous maintenance
+
+on:
+  schedule:
+    - cron: '0 2,8,14,20 * * *'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: jules-daily-shroudly
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run one safe daily coding task
+        uses: actions/github-script@v7
+        env:
+          JULES_API_KEY: ${{ secrets.JULES_API_KEY }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const commandPullRequest = 2;
+            const targetRepo = 'meisams1371/Shroudly';
+            const branch = 'main';
+
+            if (!process.env.JULES_API_KEY) {
+              core.notice('JULES_API_KEY is not configured; skipping the daily task.');
+              return;
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: commandPullRequest,
+              per_page: 100
+            });
+
+            const ownerControls = comments
+              .filter(c => c.user?.login === 'meisams1371')
+              .map(c => ({ body: String(c.body || '').trim(), date: new Date(c.created_at).getTime() }))
+              .filter(c => c.body === '/pause' || c.body === '/resume')
+              .sort((a, b) => b.date - a.date);
+
+            if (ownerControls[0]?.body === '/pause') {
+              core.notice('Daily Jules autopilot is paused by the latest owner command.');
+              return;
+            }
+
+            const headers = {
+              'X-Goog-Api-Key': process.env.JULES_API_KEY,
+              'Content-Type': 'application/json'
+            };
+
+            async function getPaged(urlText, property) {
+              const all = [];
+              let token = '';
+              for (let page = 0; page < 10; page++) {
+                const url = new URL(urlText);
+                url.searchParams.set('pageSize', '100');
+                if (token) url.searchParams.set('pageToken', token);
+                const response = await fetch(url, { headers });
+                if (!response.ok) throw new Error(`Jules API returned HTTP ${response.status}`);
+                const data = await response.json();
+                all.push(...(data[property] || []));
+                token = data.nextPageToken || '';
+                if (!token) break;
+              }
+              return all;
+            }
+
+            const sources = await getPaged('https://jules.googleapis.com/v1alpha/sources', 'sources');
+            const source = sources.find(s =>
+              s.githubRepo?.owner?.toLowerCase() === 'meisams1371' &&
+              s.githubRepo?.repo?.toLowerCase() === 'shroudly'
+            );
+
+            if (!source) {
+              core.notice('Shroudly is not connected as a Jules source; skipping this run.');
+              return;
+            }
+
+            const sessions = await getPaged('https://jules.googleapis.com/v1alpha/sessions', 'sessions');
+            const activeStates = new Set(['QUEUED', 'PLANNING', 'AWAITING_PLAN_APPROVAL', 'AWAITING_USER_FEEDBACK', 'IN_PROGRESS', 'PAUSED']);
+            const active = sessions.find(s => s.sourceContext?.source === source.name && activeStates.has(s.state));
+
+            if (active) {
+              core.notice(`An existing Jules session is already ${active.state}; no duplicate task was created.`);
+              return;
+            }
+
+            const prompt = [
+              'This is the daily autonomous maintenance task for Shroudly.',
+              'Read AGENTS.md, PROJECT-OPERATOR.md, the README, and the relevant code and tests before making changes.',
+              'Find the highest-priority verified improvement supported by concrete evidence in the repository: a reproducible defect, a missing regression test for existing behavior, a security/reliability weakness, or a clear TODO with context.',
+              'Implement at most one small, complete, reviewable improvement. Add regression coverage when appropriate.',
+              'Do not invent features or make cosmetic churn. If no defensible change is found, make no code changes and report the evidence and suggested next steps.',
+              'Run relevant deterministic checks and report exact commands and outcomes. Do not run broad external network tests unless the task specifically requires them.',
+              'Never merge, publish releases/installers, deploy to production, change secrets/permissions, modify live network settings, or incur paid costs.',
+              'Open an automatic pull request for a code change. Do not push to main.'
+            ].join('\n');
+
+            const created = await fetch('https://jules.googleapis.com/v1alpha/sessions', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                title: 'Shroudly daily maintenance',
+                prompt,
+                sourceContext: {
+                  source: source.name,
+                  githubRepoContext: { startingBranch: branch }
+                },
+                automationMode: 'AUTO_CREATE_PR',
+                requirePlanApproval: false
+              })
+            });
+
+            if (!created.ok) {
+              const status = created.status;
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: commandPullRequest,
+                body: `اجرای خودکار روزانه Shroudly با خطای HTTP ${status} متوقف شد. کلید و دسترسی Jules را بررسی کن.`
+              });
+              return;
+            }
+
+            const session = await created.json();
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: commandPullRequest,
+              body: [
+                'اجرای روزانه Jules برای Shroudly آغاز شد.',
+                session.state ? `**وضعیت:** ${session.state}` : '',
+                session.url ? `**نشست:** ${session.url}` : '',
+                'این اجرا حداکثر یک بهبود محدود را بررسی می‌کند و هیچ ادغام یا انتشار خودکاری انجام نمی‌دهد.'
+              ].filter(Boolean).join('\n')
+            });
