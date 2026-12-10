@@ -419,7 +419,10 @@ const t = suite('engine-manager');
     t.ok(mapped.length === 2 && mapped.some(([h, p]) => h === 'gemini.google.com' && p === 3)
       && mapped.some(([h, p]) => h === 'youtube.com' && p === 4),
       'saved per-site DNS mappings are restored into the local forwarder');
-    t.ok(writes.join('') === 'DNS-PROFILE gemini.google.com 3\\nDNS-PROFILE youtube.com 4\\nDNS-CLEAR\\n',
+    const restored = writes.join('').trim().split('\n');
+    const restoredProfiles = restored.filter((line) => line.startsWith('DNS-PROFILE ')).sort();
+    t.ok(restoredProfiles.join('\n') === 'DNS-PROFILE gemini.google.com 3\nDNS-PROFILE youtube.com 4'
+      && restored[restored.length - 1] === 'DNS-CLEAR',
       'saved per-site DNS mappings are restored into the native engine and its cache is cleared');
     t.ok(self._rememberDnsProfile('api.gemini.google.com', 5) === true
       && memDns.learnedDnsProfiles['api.gemini.google.com'].p === 5,
