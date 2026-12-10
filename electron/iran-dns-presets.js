@@ -15,6 +15,7 @@
 const IRAN_DNS_PRESETS = Object.freeze([
   Object.freeze({
     id: 'shecan-doh',
+    code: 1,
     provider: 'Shecan',
     label: 'شکن (DoH)',
     labelEn: 'Shecan · DoH',
@@ -24,6 +25,7 @@ const IRAN_DNS_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: '403-doh',
+    code: 2,
     provider: '403.online',
     label: '403 (DoH)',
     labelEn: '403.online · DoH',
@@ -33,6 +35,7 @@ const IRAN_DNS_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: '403-private',
+    code: 3,
     provider: '403.online',
     label: '403 (شبکهٔ داخلی ایران)',
     labelEn: '403.online · private Iran DNS',
@@ -42,6 +45,7 @@ const IRAN_DNS_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: 'radar-private',
+    code: 4,
     provider: 'Radar',
     label: 'رادار (شبکهٔ داخلی ایران)',
     labelEn: 'Radar · private Iran DNS',
@@ -51,6 +55,7 @@ const IRAN_DNS_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: 'electro-udp',
+    code: 5,
     provider: 'Electro',
     label: 'الکترو (UDP)',
     labelEn: 'Electro · UDP',
@@ -60,6 +65,7 @@ const IRAN_DNS_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: 'begzar-doh',
+    code: 6,
     provider: 'Begzar',
     label: 'بگذر (DoH)',
     labelEn: 'Begzar · DoH',
@@ -71,6 +77,11 @@ const IRAN_DNS_PRESETS = Object.freeze([
 
 function getIranDnsPreset(id) {
   return IRAN_DNS_PRESETS.find((preset) => preset.id === id) || null;
+}
+
+function getIranDnsPresetByCode(code) {
+  const n = Number(code);
+  return IRAN_DNS_PRESETS.find((preset) => preset.code === n) || null;
 }
 
 function settingsForIranDnsPreset(id) {
@@ -85,4 +96,4 @@ function settingsForIranDnsPreset(id) {
   };
 }
 
-module.exports = { IRAN_DNS_PRESETS, getIranDnsPreset, settingsForIranDnsPreset };
+module.exports = { IRAN_DNS_PRESETS, getIranDnsPreset, getIranDnsPresetByCode, settingsForIranDnsPreset };
