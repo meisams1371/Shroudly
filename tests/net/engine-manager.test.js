@@ -741,6 +741,22 @@ const t = suite('engine-manager');
     t.ok(self.torForNow('codeshare.me') === null && !cmds.length, 'Tor not ready: the usual way only');
   }
 
+  // A probe refused because the current connection mode cannot be tested
+  // directly is not the same as trying every DNS preset and failing.
+  {
+    const lines = [];
+    const m = new EngineManager({ get: (_k, d) => d, set: () => {} }, {
+      addLog: (level, message) => lines.push(`${level}: ${message}`),
+    });
+    m._dnsProbePending.add('blocked.example');
+    m._onLine(JSON.stringify({
+      type: 'dns_profile', host: 'blocked.example', ok: false, reason: 'probe_unavailable',
+    }));
+    t.ok(!m._dnsProbePending.has('blocked.example')
+      && lines.some((line) => line.includes('blocked.example: DNS preset scan is unavailable in the current connection mode')),
+    'an unavailable scan is logged as unavailable, not as a failed DNS preset search');
+  }
+
   console.log(`engine-manager: ${t.count} passed`);
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });
