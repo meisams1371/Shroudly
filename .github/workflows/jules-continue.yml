@@ -57,10 +57,7 @@ jobs:
             }
 
             const allowedRepos = new Set([
-              'meisams1371/Shroudly',
-              'meisams1371/Hamnava-Ai',
-              'meisams1371/Zivard-AI-Platform',
-              'meisams1371/domain-hunter-intelligence'
+              'meisams1371/Shroudly'
             ]);
 
             const repoMatch = commandLine.match(/^\/(?:continue|status)(?:\s+repo=([^\s]+))?(?:\s+branch=([^\s]+))?$/);
