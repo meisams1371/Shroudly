@@ -11,11 +11,15 @@
 void doh_init(const char *doh_host, const char *doh_ip);
 /* Most addresses one name is answered with (and cached under). */
 #define DOH_MAX_ADDRS 8
+#define DOH_PROFILE_COUNT 6  /* codes shared with electron/iran-dns-presets.js */
 
 /* Resolve name; fills sockaddr_storage + len. want6: prefer AAAA.
  * Returns 0 on success. Falls back to the OS resolver if DoH fails. */
 int  doh_resolve(const char *name, uint16_t port, int want6,
                  struct sockaddr_storage *out, socklen_t *outlen);
+/* Resolve strictly with one local-forwarder DNS preset (probe only). No fallback. */
+int  doh_resolve_profile(const char *name, uint16_t port, int want6, int profile,
+                         struct sockaddr_storage *out, socklen_t *outlen);
 /* Every usable address of the name (A, or AAAA when want6), in DNS order, up
  * to max. Returns how many were filled in, or -1. Answers are cached for their
  * TTL, held between 20 s and 5 minutes, and still handed out for 10 minutes
